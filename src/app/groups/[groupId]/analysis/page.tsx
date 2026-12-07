@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { FeatureGate } from "@/components/FeatureGate";
 import { PageHeader } from "@/components/PageHeader";
@@ -8,7 +8,8 @@ import { getGroupCatches } from "@/lib/catches";
 import { getGroup, getGroupMembers } from "@/lib/groups";
 import type { Catch, Group } from "@/types";
 
-export default function GroupAnalysisPage({ params }: { params: { groupId: string } }) {
+export default function GroupAnalysisPage(props: { params: Promise<{ groupId: string }> }) {
+  const params = use(props.params);
   return (
     <AuthGate>
       {(user) => (

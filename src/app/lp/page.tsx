@@ -4,8 +4,8 @@ import { APP_SEO_TITLE } from "@/lib/brand";
 import { createPageMetadata } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 
-export function generateMetadata(): Metadata {
-  const locale = getServerLocale();
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
   return createPageMetadata({
     locale,
     title: locale === "en" ? "Catch. Log. Share." : APP_SEO_TITLE,

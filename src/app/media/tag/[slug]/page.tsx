@@ -6,17 +6,18 @@ import { MediaListPage } from "@/components/media/MediaListPage";
 import { emptyMediaPostList, findMediaTermBySlug, getMediaAlternates, getMediaCanonical, getMediaCategories, getMediaPath, getMediaPosts, getMediaTags, MEDIA_PUBLIC_BASE_URL, MEDIA_REVALIDATE_SECONDS } from "@/lib/wordpress";
 
 type TagPageProps = {
-  params: { slug: string };
-  searchParams?: { page?: string };
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ page?: string }>;
 };
 
-export const revalidate = MEDIA_REVALIDATE_SECONDS;
+export const revalidate = 3600;
 export const dynamic = "force-static";
 export const dynamicParams = true;
 
 const MEDIA_OG_IMAGE = "https://www.tsurilogue.com/opengraph-image";
 
-export async function generateMetadata({ params }: TagPageProps): Promise<Metadata> {
+export async function generateMetadata(props: TagPageProps): Promise<Metadata> {
+  const params = await props.params;
   const tags = await getMediaTags().catch(() => []);
   const tag = findMediaTermBySlug(tags, params.slug);
   const title = tag ? `${tag.name}の記事一覧｜TSURILOGUE Media` : "タグ記事一覧｜TSURILOGUE Media";
@@ -45,7 +46,9 @@ export async function generateMetadata({ params }: TagPageProps): Promise<Metada
   };
 }
 
-export default async function MediaTagPage({ params, searchParams }: TagPageProps) {
+export default async function MediaTagPage(props: TagPageProps) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const page = parsePage(searchParams?.page);
   const [posts, categories, tags] = await Promise.all([
     getMediaPosts({ page, perPage: 10, tag: params.slug }).catch(() => emptyMediaPostList(page, 10)),

@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { createPageMetadata, getPublicCatchMetadata } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 
-export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const locale = getServerLocale();
+export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const params = await props.params;
+  const locale = await getServerLocale();
   const item = await getPublicCatchMetadata(params.id, locale).catch(() => null);
   if (!item) {
     return createPageMetadata({
