@@ -592,6 +592,14 @@ const categoryMetadataByName: Record<string, MediaCategoryMetadata> = {
 };
 
 const mediaSeoOverridesBySlug: Record<string, MediaSeoOverride> = {
+  "catch-log-app-comparison": {
+    title: "【2026年版】釣果ログ・釣果投稿アプリの選び方｜記録・共有・大会で使えるサービスを比較",
+    description: "釣果記録アプリはどれがいい？魚種・サイズ・潮・天候の記録から、釣果分析、仲間との共有、ランキング、釣り大会まで比較。目的に合った釣果ログアプリの選び方を解説します。"
+  },
+  "what-is-fishing-log": {
+    title: "釣りログとは？釣果記録・釣行メモを残すメリットと始め方",
+    description: "釣りログとは、釣れた魚の写真や魚種、サイズ、日時、仕掛けなどを残す釣果記録のこと。初心者でも続けられる記録方法と、過去の釣果を次の釣行に活かすコツを解説します。"
+  },
   "fishing-diary-vs-catch-record": {
     title: "釣り日記と釣果記録の違い｜思い出用・上達用の使い分け",
     description: "釣り日記と釣果記録の違いを、思い出を残す目的と釣果アップに活かす目的に分けて解説します。"
