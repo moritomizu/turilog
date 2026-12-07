@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { createPageMetadata } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 
-export function generateMetadata(): Metadata {
-  const locale = getServerLocale();
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
   return createPageMetadata({
     locale,
     title: locale === "en" ? "Log in or sign up" : "ログイン",

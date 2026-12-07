@@ -6,17 +6,18 @@ import { MediaListPage } from "@/components/media/MediaListPage";
 import { emptyMediaPostList, findMediaTermBySlug, getCategoryMetadata, getMediaAlternates, getMediaCanonical, getMediaCategories, getMediaPath, getMediaPosts, getMediaTags, isIndexableMediaCategory, MEDIA_PUBLIC_BASE_URL, MEDIA_REVALIDATE_SECONDS } from "@/lib/wordpress";
 
 type CategoryPageProps = {
-  params: { slug: string };
-  searchParams?: { page?: string };
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ page?: string }>;
 };
 
-export const revalidate = MEDIA_REVALIDATE_SECONDS;
+export const revalidate = 3600;
 export const dynamic = "force-static";
 export const dynamicParams = true;
 
 const MEDIA_OG_IMAGE = "https://www.tsurilogue.com/opengraph-image";
 
-export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
+export async function generateMetadata(props: CategoryPageProps): Promise<Metadata> {
+  const params = await props.params;
   const categories = await getMediaCategories().catch(() => []);
   const category = findMediaTermBySlug(categories, params.slug);
   const categoryMeta = getCategoryMetadata(category);
@@ -45,7 +46,9 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   };
 }
 
-export default async function MediaCategoryPage({ params, searchParams }: CategoryPageProps) {
+export default async function MediaCategoryPage(props: CategoryPageProps) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const page = parsePage(searchParams?.page);
   const categories = await getMediaCategories().catch(() => []);
   const category = findMediaTermBySlug(categories, params.slug);

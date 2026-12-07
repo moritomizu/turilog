@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, use } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
@@ -8,7 +8,8 @@ import { canManageGroupMembersSync, findGroupMember } from "@/lib/groupPermissio
 import { getGroup, getGroupMembers, updateGroup, uploadGroupIcon } from "@/lib/groups";
 import type { Group, GroupLocationVisibility, GroupMember, GroupVisibility } from "@/types";
 
-export default function GroupEditPage({ params }: { params: { groupId: string } }) {
+export default function GroupEditPage(props: { params: Promise<{ groupId: string }> }) {
+  const params = use(props.params);
   return <AuthGate>{(user) => <GroupEdit groupId={params.groupId} userId={user.uid} />}</AuthGate>;
 }
 

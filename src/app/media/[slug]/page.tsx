@@ -33,14 +33,15 @@ import {
 } from "@/lib/wordpress";
 
 type MediaArticlePageProps = {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 };
 
 export const revalidate = 3600;
 export const dynamic = "force-static";
 export const dynamicParams = true;
 
-export async function generateMetadata({ params }: MediaArticlePageProps): Promise<Metadata> {
+export async function generateMetadata(props: MediaArticlePageProps): Promise<Metadata> {
+  const params = await props.params;
   const post = await getMediaPost(params.slug);
   if (!post) notFound();
 
@@ -79,7 +80,8 @@ export async function generateMetadata({ params }: MediaArticlePageProps): Promi
   };
 }
 
-export default async function MediaArticlePage({ params }: MediaArticlePageProps) {
+export default async function MediaArticlePage(props: MediaArticlePageProps) {
+  const params = await props.params;
   const post = await getMediaPost(params.slug);
   if (!post) notFound();
 

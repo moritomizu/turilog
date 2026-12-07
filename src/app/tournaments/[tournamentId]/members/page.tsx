@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
 import { canManageMembers, findParticipant, updateTournamentParticipantPermissions } from "@/lib/tournamentPermissions";
 import { getTournament, getTournamentParticipants, updateTournamentParticipantPaymentStatus } from "@/lib/tournaments";
 import type { Tournament, TournamentParticipant, TournamentPaymentStatus, TournamentRole } from "@/types";
 
-export default function TournamentMembersPage({ params }: { params: { tournamentId: string } }) {
+export default function TournamentMembersPage(props: { params: Promise<{ tournamentId: string }> }) {
+  const params = use(props.params);
   return (
     <AuthGate>
       {(user) => <TournamentMembers tournamentId={params.tournamentId} userId={user.uid} />}

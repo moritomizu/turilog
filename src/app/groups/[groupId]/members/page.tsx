@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
 import { canManageGroupMembersSync, findGroupMember } from "@/lib/groupPermissions";
 import { getGroup, getGroupJoinRequests, getGroupMembers, reviewGroupJoinRequest, updateGroupMemberPermissions } from "@/lib/groups";
 import type { Group, GroupJoinRequest, GroupMember, GroupRole } from "@/types";
 
-export default function GroupMembersPage({ params }: { params: { groupId: string } }) {
+export default function GroupMembersPage(props: { params: Promise<{ groupId: string }> }) {
+  const params = use(props.params);
   return <AuthGate>{(user) => <GroupMembers groupId={params.groupId} userId={user.uid} />}</AuthGate>;
 }
 

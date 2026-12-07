@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { CatchVerificationPanel } from "@/components/CatchVerificationPanel";
 import { FeatureGate } from "@/components/FeatureGate";
@@ -11,7 +11,8 @@ import { canManageApprovals, findParticipant } from "@/lib/tournamentPermissions
 import { getTournament, getTournamentParticipants } from "@/lib/tournaments";
 import type { Catch, Tournament, TournamentParticipant } from "@/types";
 
-export default function TournamentAdminPage({ params }: { params: { tournamentId: string } }) {
+export default function TournamentAdminPage(props: { params: Promise<{ tournamentId: string }> }) {
+  const params = use(props.params);
   return (
     <AuthGate>
       {(user) => (
