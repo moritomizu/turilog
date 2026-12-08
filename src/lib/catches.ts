@@ -1,12 +1,13 @@
 "use client";
 
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "@/lib/firebase";
 import { emptyLunarInfo } from "@/lib/lunar";
 import { emptyOfficialCurrentReference } from "@/lib/officialCurrent";
 import { emptySeaTemperatureInfo } from "@/lib/seaTemperature";
 import { emptyWeatherInfo } from "@/lib/weather";
+import { buildPublicCatchDocument } from "@/lib/publicCatchPrivacy";
 import type { AnomalyFinding, Catch, CatchProofPackage, LunarInfo, OfficialCurrentReference, OfficialTideReference, SeaTemperatureInfo, TackleInfo, TideInfo, VerificationScore, WeatherInfo } from "@/types";
 
 export async function uploadCatchImage(userId: string, file: File) {
@@ -116,28 +117,35 @@ export async function updateCatch(
   >
 ) {
   const db = getFirebaseDb();
-  await updateDoc(doc(db, "catches", catchId), data);
+  const catchRef = doc(db, "catches", catchId);
   const publicRef = doc(db, "publicCatches", catchId);
-  const publicSnapshot = await getDoc(publicRef).catch((error) => {
-    console.warn("public catch sync lookup failed", error);
-    return null;
+  await runTransaction(db, async (transaction) => {
+    const [catchSnapshot, publicSnapshot] = await Promise.all([transaction.get(catchRef), transaction.get(publicRef)]);
+    if (!catchSnapshot.exists()) throw new Error("釣果が見つかりませんでした。");
+    const updatedItem = normalizeCatchDoc(catchId, { ...catchSnapshot.data(), ...data });
+    transaction.update(catchRef, data);
+    if (updatedItem.isPublic) {
+      const publicData = publicSnapshot.exists() ? publicSnapshot.data() : {};
+      transaction.set(publicRef, buildPublicCatchDocument(updatedItem, {
+        name: typeof publicData.publicAnglerName === "string" ? publicData.publicAnglerName : "",
+        avatarUrl: typeof publicData.publicAnglerAvatarUrl === "string" ? publicData.publicAnglerAvatarUrl : null
+      }));
+    } else if (publicSnapshot.exists()) {
+      transaction.delete(publicRef);
+    }
   });
-  if (publicSnapshot?.exists()) {
-    await updateDoc(publicRef, removeUndefinedDeep(data)).catch((error) => {
-      console.warn("public catch sync update failed", error);
-    });
-  }
 }
 
 export async function deleteCatch(catchId: string, userId?: string) {
   const db = getFirebaseDb();
   const catchRef = doc(db, "catches", catchId);
-  const snapshot = await getDoc(catchRef);
-  if (!snapshot.exists()) throw new Error("釣果が見つかりませんでした。");
-  if (userId && snapshot.data().userId !== userId) throw new Error("この釣果を削除する権限がありません。");
-  await deleteDoc(catchRef);
-  await deleteDoc(doc(db, "publicCatches", catchId)).catch((error) => {
-    console.warn("public catch cleanup failed", error);
+  const publicRef = doc(db, "publicCatches", catchId);
+  await runTransaction(db, async (transaction) => {
+    const [snapshot] = await Promise.all([transaction.get(catchRef), transaction.get(publicRef)]);
+    if (!snapshot.exists()) throw new Error("釣果が見つかりませんでした。");
+    if (userId && snapshot.data().userId !== userId) throw new Error("この釣果を削除する権限がありません。");
+    transaction.delete(catchRef);
+    transaction.delete(publicRef);
   });
 }
 
@@ -155,22 +163,27 @@ export async function getPublicCatch(catchId: string): Promise<Catch | null> {
 }
 
 export async function updateCatchPublicStatus(catchId: string, userId: string, isPublic: boolean) {
-  const catchRef = doc(getFirebaseDb(), "catches", catchId);
-  const snapshot = await getDoc(catchRef);
-  if (!snapshot.exists()) throw new Error("釣果が見つかりませんでした。");
-  if (snapshot.data().userId !== userId) throw new Error("この釣果を更新する権限がありません。");
-  const publicRef = doc(getFirebaseDb(), "publicCatches", catchId);
-  await updateDoc(catchRef, {
-    isPublic,
-    publicShareEnabledAt: isPublic ? new Date().toISOString() : null
+  const db = getFirebaseDb();
+  const catchRef = doc(db, "catches", catchId);
+  const publicRef = doc(db, "publicCatches", catchId);
+  const publicShareEnabledAt = isPublic ? new Date().toISOString() : null;
+  const preflight = await getDoc(catchRef);
+  if (!preflight.exists()) throw new Error("釣果が見つかりませんでした。");
+  if (preflight.data().userId !== userId) throw new Error("この釣果を更新する権限がありません。");
+  const preflightItem = normalizeCatchDoc(preflight.id, preflight.data());
+  const publicAngler = isPublic ? await getPublicAngler(preflightItem.actualAnglerUserId || preflightItem.userId) : undefined;
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(catchRef);
+    if (!snapshot.exists()) throw new Error("釣果が見つかりませんでした。");
+    if (snapshot.data().userId !== userId) throw new Error("この釣果を更新する権限がありません。");
+    transaction.update(catchRef, { isPublic, publicShareEnabledAt });
+    if (isPublic) {
+      const item = normalizeCatchDoc(snapshot.id, { ...snapshot.data(), isPublic: true, publicShareEnabledAt });
+      transaction.set(publicRef, buildPublicCatchDocument(item, publicAngler));
+    } else {
+      transaction.delete(publicRef);
+    }
   });
-  if (isPublic) {
-    const item = normalizeCatchDoc(snapshot.id, snapshot.data());
-    const publicAngler = await getPublicAngler(item.actualAnglerUserId || item.userId);
-    await setDoc(publicRef, removeUndefinedDeep(sanitizeCatchForEmbed(item, publicAngler)));
-  } else {
-    await deleteDoc(publicRef);
-  }
 }
 
 function normalizeCatchDoc(id: string, data: Record<string, unknown>): Catch {
@@ -243,32 +256,6 @@ async function getPublicAngler(userId: string) {
     name: typeof data?.displayName === "string" && data.displayName.trim() ? data.displayName.trim() : "",
     avatarUrl: typeof data?.avatarUrl === "string" ? data.avatarUrl : null
   };
-}
-
-function sanitizeCatchForEmbed(item: Catch, publicAngler?: { name: string; avatarUrl: string | null }): Omit<Catch, "id"> {
-  return {
-    ...item,
-    latitude: null,
-    longitude: null,
-    pointName: "",
-    isPublic: true,
-    publicShareEnabledAt: new Date().toISOString(),
-    publicAnglerName: publicAngler?.name || item.publicAnglerName || "",
-    publicAnglerAvatarUrl: publicAngler?.avatarUrl ?? item.publicAnglerAvatarUrl ?? null
-  };
-}
-
-function removeUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.map((item) => removeUndefinedDeep(item)).filter((item) => item !== undefined) as T;
-  }
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .map(([key, item]) => [key, removeUndefinedDeep(item)]);
-    return Object.fromEntries(entries) as T;
-  }
-  return value;
 }
 
 function getSortableTime(item: Catch) {
