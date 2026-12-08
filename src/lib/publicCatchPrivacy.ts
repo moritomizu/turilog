@@ -65,17 +65,38 @@ export function buildPublicCatchDocument(
     publicShareEnabledAt: item.publicShareEnabledAt || new Date().toISOString(),
     publicAnglerName: publicAngler?.name || item.publicAnglerName || "",
     publicAnglerAvatarUrl: publicAngler?.avatarUrl ?? item.publicAnglerAvatarUrl ?? null,
-    tackle: item.tackle,
-    tackleId: item.tackleId,
+    tackle: {
+      lureName: item.tackle.lureName,
+      lureColor: item.tackle.lureColor,
+      rodName: item.tackle.rodName,
+      reelName: item.tackle.reelName,
+      lineName: item.tackle.lineName,
+      leaderName: item.tackle.leaderName
+    },
     tackleName: item.tackleName,
     rod: item.rod,
     reel: item.reel,
     line: item.line,
     leader: item.leader,
     lure: item.lure,
-    weather: item.weather,
-    seaTemperature: item.seaTemperature,
-    lunar: item.lunar
+    weather: {
+      weatherLabel: item.weather.weatherLabel,
+      weatherCode: item.weather.weatherCode,
+      temperatureC: item.weather.temperatureC,
+      windSpeedMs: item.weather.windSpeedMs,
+      windDirectionDeg: item.weather.windDirectionDeg,
+      windDirectionLabel: item.weather.windDirectionLabel
+    },
+    seaTemperature: {
+      seaTemperatureC: item.seaTemperature.seaTemperatureC
+    },
+    lunar: {
+      lunarDay: item.lunar.lunarDay,
+      moonAge: item.lunar.moonAge
+    },
+    tideDirection: item.tideDirection,
+    tidePhase: item.tidePhase,
+    tidePhaseLabel: item.tidePhaseLabel
   });
 }
 

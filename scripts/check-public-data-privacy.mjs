@@ -36,15 +36,22 @@ const publicDocument = buildPublicCatchDocument({
   publicShareEnabledAt: "2026-12-08T00:00:00.000Z",
   publicAnglerName: "angler",
   publicAnglerAvatarUrl: null,
-  tackle: {},
-  weather: {},
-  seaTemperature: {},
-  lunar: {}
+  tackle: { lureName: "lure", lureColor: "blue", rodName: "rod", reelName: "reel", lineName: "line", leaderName: "leader", internalMemo: "secret" },
+  weather: { weatherLabel: "sunny", weatherCode: 1, temperatureC: 20, windSpeedMs: 2, windDirectionDeg: 90, windDirectionLabel: "east", weatherSourceUrl: "secret" },
+  seaTemperature: { seaTemperatureC: 18, seaTemperatureSourceUrl: "secret" },
+  lunar: { lunarDay: 3, moonAge: 2.5, moonPhaseLabel: "secret" },
+  tideDirection: "rising",
+  tidePhase: 3,
+  tidePhaseLabel: "上げ3分"
 });
 for (const forbidden of ["latitude", "longitude", "publicLatitude", "publicLongitude", "pointName", "groupIds", "catchProof", "verificationScore", "anomalyFindings"]) {
   assert.equal(Object.hasOwn(publicDocument, forbidden), false, `${forbidden} must not be copied`);
 }
 assert.equal(publicDocument.isPublic, true);
+assert.deepEqual(Object.keys(publicDocument.tackle).sort(), ["leaderName", "lineName", "lureColor", "lureName", "reelName", "rodName"]);
+assert.deepEqual(Object.keys(publicDocument.weather).sort(), ["temperatureC", "weatherCode", "weatherLabel", "windDirectionDeg", "windDirectionLabel", "windSpeedMs"]);
+assert.deepEqual(Object.keys(publicDocument.seaTemperature), ["seaTemperatureC"]);
+assert.deepEqual(Object.keys(publicDocument.lunar).sort(), ["lunarDay", "moonAge"]);
 
 const routeSource = fs.readFileSync("src/app/api/media/live-data/route.ts", "utf8");
 assert.match(routeSource, /fieldPath: "isPublic"/);
@@ -53,7 +60,7 @@ assert.match(routeSource, /filter\(isExplicitlyPublic\)/);
 assert.doesNotMatch(routeSource, /stale-while-revalidate/);
 
 const catchesSource = fs.readFileSync("src/lib/catches.ts", "utf8");
-assert.match(catchesSource, /writeBatch/);
+assert.match(catchesSource, /runTransaction/);
 assert.doesNotMatch(catchesSource, /public catch sync update failed/);
 assert.doesNotMatch(catchesSource, /public catch cleanup failed/);
 

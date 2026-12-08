@@ -17,8 +17,11 @@ service cloud.firestore {
     function isAppAdmin() {
       return isSignedIn()
         && (
-          request.auth.token.admin == true
-          || userDoc(request.auth.uid).data.subscriptionPlan == "tester"
+          (request.auth.token.keys().hasAny(["admin"]) && request.auth.token.admin == true)
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && userDoc(request.auth.uid).data.subscriptionPlan == "tester"
+          )
         );
     }
 
@@ -108,17 +111,75 @@ service cloud.firestore {
         || (data.tournamentId is string && canApproveTournamentEntries(data.tournamentId));
     }
 
+    function publicCatchHasAllowedShape(data) {
+      return data.keys().hasOnly([
+          "userId", "imageUrl", "fishType", "sizeCm", "caughtAt", "createdAt", "comment",
+          "areaName", "areaCode", "isPublic", "publicShareEnabledAt", "publicAnglerName",
+          "publicAnglerAvatarUrl", "tackle", "tackleName", "rod", "reel", "line", "leader",
+          "lure", "weather", "seaTemperature", "lunar", "tideDirection", "tidePhase", "tidePhaseLabel"
+        ])
+        && data.tackle is map
+        && data.tackle.keys().hasOnly(["lureName", "lureColor", "rodName", "reelName", "lineName", "leaderName"])
+        && data.weather is map
+        && data.weather.keys().hasOnly(["weatherLabel", "weatherCode", "temperatureC", "windSpeedMs", "windDirectionDeg", "windDirectionLabel"])
+        && data.seaTemperature is map
+        && data.seaTemperature.keys().hasOnly(["seaTemperatureC"])
+        && data.lunar is map
+        && data.lunar.keys().hasOnly(["lunarDay", "moonAge"]);
+    }
+
+    function publicValuesMatchSource(publicData, sourceData) {
+      return publicData.userId == sourceData.userId
+        && publicData.get("imageUrl", null) == sourceData.get("imageUrl", null)
+        && publicData.fishType == sourceData.fishType
+        && publicData.sizeCm == sourceData.sizeCm
+        && publicData.caughtAt == sourceData.caughtAt
+        && publicData.get("createdAt", null) == sourceData.get("createdAt", null)
+        && publicData.get("comment", null) == sourceData.get("comment", null)
+        && publicData.get("areaName", null) == sourceData.get("areaName", null)
+        && publicData.get("areaCode", null) == sourceData.get("areaCode", null)
+        && publicData.get("publicShareEnabledAt", null) == sourceData.get("publicShareEnabledAt", null)
+        && publicData.tackle.get("lureName", null) == sourceData.tackle.get("lureName", null)
+        && publicData.tackle.get("lureColor", null) == sourceData.tackle.get("lureColor", null)
+        && publicData.tackle.get("rodName", null) == sourceData.tackle.get("rodName", null)
+        && publicData.tackle.get("reelName", null) == sourceData.tackle.get("reelName", null)
+        && publicData.tackle.get("lineName", null) == sourceData.tackle.get("lineName", null)
+        && publicData.tackle.get("leaderName", null) == sourceData.tackle.get("leaderName", null)
+        && publicData.get("tackleName", null) == sourceData.get("tackleName", null)
+        && publicData.get("rod", null) == sourceData.get("rod", null)
+        && publicData.get("reel", null) == sourceData.get("reel", null)
+        && publicData.get("line", null) == sourceData.get("line", null)
+        && publicData.get("leader", null) == sourceData.get("leader", null)
+        && publicData.get("lure", null) == sourceData.get("lure", null)
+        && publicData.weather.get("weatherLabel", null) == sourceData.weather.get("weatherLabel", null)
+        && publicData.weather.get("weatherCode", null) == sourceData.weather.get("weatherCode", null)
+        && publicData.weather.get("temperatureC", null) == sourceData.weather.get("temperatureC", null)
+        && publicData.weather.get("windSpeedMs", null) == sourceData.weather.get("windSpeedMs", null)
+        && publicData.weather.get("windDirectionDeg", null) == sourceData.weather.get("windDirectionDeg", null)
+        && publicData.weather.get("windDirectionLabel", null) == sourceData.weather.get("windDirectionLabel", null)
+        && publicData.seaTemperature.get("seaTemperatureC", null) == sourceData.seaTemperature.get("seaTemperatureC", null)
+        && publicData.lunar.get("lunarDay", null) == sourceData.lunar.get("lunarDay", null)
+        && publicData.lunar.get("moonAge", null) == sourceData.lunar.get("moonAge", null)
+        && publicData.get("tideDirection", null) == sourceData.get("tideDirection", null)
+        && publicData.get("tidePhase", null) == sourceData.get("tidePhase", null)
+        && publicData.get("tidePhaseLabel", null) == sourceData.get("tidePhaseLabel", null);
+    }
+
     function publicCatchMatchesSource(catchId) {
       let source = getAfter(/databases/$(database)/documents/catches/$(catchId));
       return source.data.isPublic == true
         && canWriteCatch(source.data)
-        && request.resource.data.userId == source.data.userId
-        && request.resource.data.keys().hasOnly([
-          "userId", "imageUrl", "fishType", "sizeCm", "caughtAt", "createdAt", "comment",
-          "areaName", "areaCode", "isPublic", "publicShareEnabledAt", "publicAnglerName",
-          "publicAnglerAvatarUrl", "tackle", "tackleId", "tackleName", "rod", "reel",
-          "line", "leader", "lure", "weather", "seaTemperature", "lunar"
-        ]);
+        && request.resource.data.isPublic == true
+        && publicCatchHasAllowedShape(request.resource.data)
+        && publicValuesMatchSource(request.resource.data, source.data);
+    }
+
+    function sourceWriteMaintainsPublicCopy(catchId, sourceData) {
+      return sourceData.isPublic == true
+        ? existsAfter(/databases/$(database)/documents/publicCatches/$(catchId))
+          && publicCatchHasAllowedShape(getAfter(/databases/$(database)/documents/publicCatches/$(catchId)).data)
+          && publicValuesMatchSource(getAfter(/databases/$(database)/documents/publicCatches/$(catchId)).data, sourceData)
+        : !existsAfter(/databases/$(database)/documents/publicCatches/$(catchId));
     }
 
     function onlySafeUserProfileChanges() {
@@ -166,20 +227,31 @@ service cloud.firestore {
       allow read: if isSignedIn() && canReadCatch(resource.data);
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
-        && canWriteCatch(request.resource.data);
+        && canWriteCatch(request.resource.data)
+        && sourceWriteMaintainsPublicCopy(catchId, request.resource.data);
       allow update: if isSignedIn()
         && canWriteCatch(resource.data)
-        && canWriteCatch(request.resource.data);
-      allow delete: if isSignedIn() && canWriteCatch(resource.data);
+        && canWriteCatch(request.resource.data)
+        && sourceWriteMaintainsPublicCopy(catchId, request.resource.data);
+      allow delete: if isSignedIn()
+        && canWriteCatch(resource.data)
+        && !existsAfter(/databases/$(database)/documents/publicCatches/$(catchId));
     }
 
     match /publicCatches/{catchId} {
-      allow read: if resource.data.isPublic == true;
+      allow read: if resource == null
+        || resource.data.isPublic == true
+        || (isSignedIn() && resource.data.userId == request.auth.uid)
+        || isAppAdmin();
       allow create, update: if isSignedIn()
         && request.resource.data.isPublic == true
         && publicCatchMatchesSource(catchId);
       allow delete: if isSignedIn()
-        && (resource.data.userId == request.auth.uid || isAppAdmin());
+        && (
+          resource == null
+          || resource.data.userId == request.auth.uid
+          || isAppAdmin()
+        );
     }
 
     match /tackles/{tackleId} {

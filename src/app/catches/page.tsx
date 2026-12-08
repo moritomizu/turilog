@@ -187,6 +187,11 @@ function CatchActionMenu({ item, userId, locale, onChange, onDelete }: { item: C
           <button type="button" disabled={busy} onClick={togglePublic} className="tap-target mt-3 w-full rounded border border-water bg-white px-4 py-2 text-sm font-black text-water disabled:opacity-60">
             {item.isPublic ? tr(locale, "Stop public sharing", "公開を停止") : tr(locale, "Enable public sharing", "埋め込みを有効化")}
           </button>
+          {!item.isPublic ? (
+            <p className="mt-2 text-xs font-bold leading-5 text-slate-600">
+              {tr(locale, "Enabling sharing makes the catch photo, comment, fish, size, date, area, weather, tide, tackle, and public profile name/avatar available to anyone with the link.", "公開すると、釣果写真、コメント、魚種、サイズ、日時、エリア、天候・潮、タックル、公開用の名前・アイコンがリンクを知る人に表示されます。")}
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={() => {
