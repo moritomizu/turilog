@@ -4,12 +4,19 @@
 
 1. Reconfirm Production SHA equals live `origin/main`.
 2. Review and approve hotfix PR; confirm PR #5/#6/G3-A unchanged.
-3. Run Firebase Rules emulator suite.
-4. Separately approve and deploy the composite index; wait for Ready.
-5. Separately approve and deploy the Rules proposal.
-6. Re-run Preview privacy E2E.
-7. Merge only after explicit owner approval.
-8. Allow Vercel Production deployment and verify deployed commit SHA.
+3. Confirm the 22-case Firebase Rules emulator suite remains green.
+4. Separately approve and deploy the composite index; wait until it is Enabled/Ready.
+5. Merge only after explicit owner approval and allow the new transaction-capable app to reach Vercel Production; verify the deployed commit SHA.
+6. Smoke-test read-only paths, then separately approve and deploy the new Rules. App-first is required because the new app works with old Rules, while old sequential clients fail closed under new Rules.
+7. Re-run the approved dedicated-account privacy E2E and monitor errors/usage.
+
+## Exact index procedure (not executed)
+
+1. Reconfirm the intended Firebase project is `funelog-4b3dc` and capture the current index list in Console/CLI.
+2. Review the repository diff for `firestore.indexes.json`; the required composite index is `publicCatches`: `isPublic ASC`, `caughtAt DESC`.
+3. After owner approval, run `firebase deploy --only firestore:indexes --project funelog-4b3dc` from the reviewed commit.
+4. Wait for the Firebase Console status to become Enabled/Ready. Never remove the `isPublic` predicate as an index fallback.
+5. Verify the Preview Living endpoint before proceeding to the app and Rules rollout.
 
 ## Production smoke tests
 

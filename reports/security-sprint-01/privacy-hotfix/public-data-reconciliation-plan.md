@@ -10,15 +10,15 @@ Audit at most 500 `publicCatches`, matching the current Living API cap. For each
 2. source `isPublic !== true`;
 3. public flag missing/false/malformed;
 4. owner ID mismatch;
-5. allowlisted display fields differ;
-6. forbidden fields exist;
+5. allowlisted display fields or nested values differ;
+6. forbidden top-level or nested fields exist, including legacy `tackleId`, coordinates, point names, internal verification data, and unexpected tackle/weather/lunar keys;
 7. consistent.
 
 ## Estimated reads
 
 - Up to 500 reads for `publicCatches`.
 - Up to 500 source reads, preferably using bounded `getAll`/batched REST lookups rather than N+1 client requests.
-- Maximum first-pass estimate: 1,000 document reads.
+- Maximum first-pass estimate: 1,000 document reads. This is a bounded sample, not proof of whole-collection consistency.
 - No writes, deletes, Storage operations, Functions, or listeners.
 
 ## Evidence and privacy

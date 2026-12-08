@@ -10,8 +10,8 @@
 | `npm run check:i18n` | PASS | 127 leaf keys match. |
 | `npm run check:taxonomy` | PASS | 0 canonical/lowercase errors. |
 | `npm run check:media-soft404` | PASS | 61 articles; 0 soft-404, HTTP 500, canonical errors, or failures. |
-| `npm run check:global-seo` | ENVIRONMENT BLOCKED | Local build deliberately emits Production canonical, while script expects localhost canonical. Failure: `/ja: incorrect canonical`. This is unchanged baseline behavior, not a hotfix regression. |
-| Firebase Rules emulator | BLOCKED | No approved/configured emulator test harness in this branch. Rules are a proposal and must be emulator-tested before deployment. |
+| `npm run check:global-seo` | PASS | Rebuilt with `NEXT_PUBLIC_APP_URL=http://127.0.0.1:3000`; Production canonical behavior was not changed. |
+| Firebase Rules emulator | PASS | 22/22 cases passed against demo project `demo-tsurilogue-privacy`; no Production credentials or data used. |
 | Real Firebase E2E | NOT RUN | Requires Phase S4.4 approval. |
 
 ## Covered privacy cases
@@ -19,10 +19,15 @@
 - `isPublic:true` only.
 - false/missing/null/string/numeric/object values are excluded.
 - Exact GPS, blurred GPS, point name, group and verification fields are absent from newly generated public documents.
-- Public status transition, edit synchronization, and deletion share a single batch commit boundary.
+- Public status transition, edit synchronization, and deletion share a transaction boundary and retry on source/public conflicts.
 - Sync errors propagate to UI callers.
 - Owner ranking still calls `getUserCatches(userId)` without public filtering.
 
-## Remaining test requirement
+## Emulator coverage
 
-Before Rules deployment, run emulator tests for public create/update without a source, private source, mismatched owner, extra field, valid owner, valid group manager, unpublish, and delete.
+- Missing/private/wrong-owner source, forbidden top-level/nested keys, and source/public field mismatch are rejected.
+- Source-only unpublish/delete and half-writes are rejected without changing either document.
+- Atomic publish/edit/unpublish/delete, private edit/delete, missing-copy repair, and stale-copy cleanup succeed.
+- Anonymous, owner, third party, group admin/member, tournament admin, and app admin permissions are covered.
+- Concurrent edit versus publish/unpublish/delete, two-device state changes, and retries preserve the invariant.
+- Old sequential clients fail closed under the proposed Rules; this is a compatibility risk to monitor during rollout.
