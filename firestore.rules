@@ -108,6 +108,19 @@ service cloud.firestore {
         || (data.tournamentId is string && canApproveTournamentEntries(data.tournamentId));
     }
 
+    function publicCatchMatchesSource(catchId) {
+      let source = getAfter(/databases/$(database)/documents/catches/$(catchId));
+      return source.data.isPublic == true
+        && canWriteCatch(source.data)
+        && request.resource.data.userId == source.data.userId
+        && request.resource.data.keys().hasOnly([
+          "userId", "imageUrl", "fishType", "sizeCm", "caughtAt", "createdAt", "comment",
+          "areaName", "areaCode", "isPublic", "publicShareEnabledAt", "publicAnglerName",
+          "publicAnglerAvatarUrl", "tackle", "tackleId", "tackleName", "rod", "reel",
+          "line", "leader", "lure", "weather", "seaTemperature", "lunar"
+        ]);
+    }
+
     function onlySafeUserProfileChanges() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
         "subscriptionPlan",
@@ -164,7 +177,7 @@ service cloud.firestore {
       allow read: if resource.data.isPublic == true;
       allow create, update: if isSignedIn()
         && request.resource.data.isPublic == true
-        && request.resource.data.userId == request.auth.uid;
+        && publicCatchMatchesSource(catchId);
       allow delete: if isSignedIn()
         && (resource.data.userId == request.auth.uid || isAppAdmin());
     }
