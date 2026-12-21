@@ -61,6 +61,8 @@ assert.doesNotMatch(routeSource, /stale-while-revalidate/);
 
 const catchesSource = fs.readFileSync("src/lib/catches.ts", "utf8");
 assert.match(catchesSource, /runTransaction/);
+assert.match(catchesSource, /snapshot\.data\(\)\.isPublic === true \? await transaction\.get\(publicRef\) : null/);
+assert.match(catchesSource, /if \(publicSnapshot\?\.exists\(\)\) transaction\.delete\(publicRef\)/);
 assert.doesNotMatch(catchesSource, /public catch sync update failed/);
 assert.doesNotMatch(catchesSource, /public catch cleanup failed/);
 

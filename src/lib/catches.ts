@@ -141,11 +141,12 @@ export async function deleteCatch(catchId: string, userId?: string) {
   const catchRef = doc(db, "catches", catchId);
   const publicRef = doc(db, "publicCatches", catchId);
   await runTransaction(db, async (transaction) => {
-    const [snapshot] = await Promise.all([transaction.get(catchRef), transaction.get(publicRef)]);
+    const snapshot = await transaction.get(catchRef);
     if (!snapshot.exists()) throw new Error("釣果が見つかりませんでした。");
     if (userId && snapshot.data().userId !== userId) throw new Error("この釣果を削除する権限がありません。");
+    const publicSnapshot = snapshot.data().isPublic === true ? await transaction.get(publicRef) : null;
     transaction.delete(catchRef);
-    transaction.delete(publicRef);
+    if (publicSnapshot?.exists()) transaction.delete(publicRef);
   });
 }
 

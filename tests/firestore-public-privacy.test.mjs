@@ -12,7 +12,7 @@ let env;
 before(async () => {
   env = await initializeTestEnvironment({
     projectId,
-    firestore: { rules: readFileSync("firestore.rules", "utf8") }
+    firestore: { rules: readFileSync(process.env.FIRESTORE_RULES_PATH || "firestore.rules", "utf8") }
   });
 });
 beforeEach(async () => env.clearFirestore());
@@ -148,10 +148,15 @@ async function atomicUnpublish(db, id) {
 }
 
 async function atomicDelete(db, id) {
-  const batch = writeBatch(db);
-  batch.delete(doc(db, "catches", id));
-  batch.delete(doc(db, "publicCatches", id));
-  await batch.commit();
+  await runTransaction(db, async (tx) => {
+    const catchRef = doc(db, "catches", id);
+    const publicRef = doc(db, "publicCatches", id);
+    const catchSnapshot = await tx.get(catchRef);
+    if (!catchSnapshot.exists()) throw new Error("missing catch");
+    const publicSnapshot = catchSnapshot.data().isPublic === true ? await tx.get(publicRef) : null;
+    tx.delete(catchRef);
+    if (publicSnapshot?.exists()) tx.delete(publicRef);
+  });
 }
 
 test("rejects public copy without source", async () => {
@@ -221,6 +226,21 @@ test("allows private edit/delete with no public copy", async () => {
   const db = authed(owner);
   await assertSucceeds(updateDoc(doc(db, "catches", "c1"), { comment: "private edit" }));
   await assertSucceeds(deleteDoc(doc(db, "catches", "c1")));
+});
+
+test("allows private transaction delete with no public copy", async () => {
+  await seed({ "catches/c1": catchData() });
+  await assertSucceeds(atomicDelete(authed(owner), "c1"));
+  assert.equal((await readRaw("catches/c1")).exists, false);
+  assert.equal((await readRaw("publicCatches/c1")).exists, false);
+});
+
+test("allows public transaction delete with its public copy", async () => {
+  const source = catchData({ isPublic: true, publicShareEnabledAt: "x" });
+  await seed({ "catches/c1": source, "publicCatches/c1": publicData(source) });
+  await assertSucceeds(atomicDelete(authed(owner), "c1"));
+  assert.equal((await readRaw("catches/c1")).exists, false);
+  assert.equal((await readRaw("publicCatches/c1")).exists, false);
 });
 
 test("repairs missing public copy on public edit", async () => {
