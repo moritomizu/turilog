@@ -274,12 +274,25 @@ service cloud.firestore {
       allow update, delete: if isAppAdmin();
     }
 
-    // Catch Intelligence pilot. Owner-only and existing admin/tester entitlement.
+    // Catch Intelligence: isolated grants, managed by the authenticated admin API only.
+    // Even admin clients cannot write a grant directly.
+    match /catchResearchAccess/{userId} {
+      allow get: if isSelf(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    function hasCatchResearchGrant(userId) {
+      return exists(/databases/$(database)/documents/catchResearchAccess/$(userId))
+        && get(/databases/$(database)/documents/catchResearchAccess/$(userId)).data.get("enabled", false) == true;
+    }
+
+    // Owner-only. Preserve existing admin/tester access; a grant never confers admin status.
     // No public read, no cross-account admin read, no coordinates or customer PII fields.
     function canUseCatchResearch(userId) {
       return isSelf(userId) && (request.auth.token.get("admin", false) == true
         || (exists(/databases/$(database)/documents/users/$(userId))
-          && userDoc(userId).data.get("subscriptionPlan", "") == "tester"));
+          && userDoc(userId).data.get("subscriptionPlan", "") == "tester")
+        || hasCatchResearchGrant(userId));
     }
 
     function pilotInt(value, min, max) {
