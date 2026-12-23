@@ -2,13 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getFirebaseAuth } from "@/lib/firebase";
 import type { TripInput } from "@/lib/catchResearch";
-import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit } from "@/lib/catchResearchPhoto";
+import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, reportMetricOptions, defaultReportMetricIds, MAX_REPORT_METRICS, type ReportMetricId, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit } from "@/lib/catchResearchPhoto";
 import { renderTripReport } from "@/lib/catchResearchImage";
 
 type Choice={kind:"existing";id:string;serial:number}|{kind:"local";file:File;serial:number}|{kind:"none";serial:number};
 type Loaded={serial:number;blob:Blob|null};
 type Output={key:string;blob:Blob;url:string};
-const templates = [{value:"simple",label:"SIMPLE",description:"写真を主役に"},{value:"catch",label:"CATCH",description:"総釣果・最大サイズ"},{value:"data",label:"DATA",description:"計測・実釣効率"}] as const;
+const templates = [{value:"simple",label:"SIMPLE",description:"写真を主役に"},{value:"catch",label:"CATCH",description:"総釣果・最大サイズ"},{value:"data",label:"DATA",description:"表示データを選択"}] as const;
 const formats = [{value:"feed",label:"縦長 4:5"},{value:"square",label:"正方形 1:1"},{value:"story",label:"ストーリー 9:16"}] as const;
 const option=(selected:boolean)=>"rounded-lg border px-3 py-2 min-h-[44px] text-sm font-bold "+(selected?"border-teal-700 bg-teal-50 text-teal-900 ring-1 ring-teal-700":"border-slate-200 bg-white text-slate-700");
 const action="rounded-lg border border-teal-700 px-3 py-3 text-sm font-bold text-teal-800";
@@ -19,13 +19,15 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
   const [loaded,setLoaded]=useState<Loaded|null>(null);
   const [template,setTemplate]=useState<ReportTemplate>("catch");
   const [format,setFormat]=useState<ReportFormat>("feed");
-  const [fit,setFit]=useState<ReportFit>("contain");
+  const [fit,setFit]=useState<ReportFit>("cover");
+  const [metricIds,setMetricIds]=useState<ReportMetricId[]>(()=>defaultReportMetricIds(trip));
+  const availableMetrics=useMemo(()=>reportMetricOptions(trip),[trip]);
   const [output,setOutput]=useState<Output|null>(null);
   const [photoError,setPhotoError]=useState("");
   const [renderError,setRenderError]=useState("");
   const [shareError,setShareError]=useState("");
   const [more,setMore]=useState(false);
-  const key=choice?choice.serial+":"+template+":"+format+":"+fit:"";
+  const key=choice?choice.serial+":"+template+":"+format+":"+fit+":"+metricIds.join(","):"";
   const current=output?.key===key?output:null;
   const ready=choice!==null&&loaded?.serial===choice.serial;
   const filename="tsurilogue-"+trip.field+"-"+trip.date+"-"+trip.slot+"-"+template+"-"+format+".png";
@@ -54,12 +56,15 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
     if(!ready||!loaded)return;
     let active=true,url="";
     setRenderError("");setShareError("");setOutput(null);
-    renderTripReport(trip,loaded.blob,template,format,fit).then(blob=>{
+    renderTripReport(trip,loaded.blob,template,format,fit,metricIds).then(blob=>{
       if(!active)return;
       url=URL.createObjectURL(blob);setOutput({key,blob,url});
     }).catch(e=>{if(active)setRenderError(e instanceof Error?e.message:"画像を作成できません。");});
     return()=>{active=false;if(url)URL.revokeObjectURL(url);};
-  },[ready,loaded,trip,template,format,fit,key]);
+  },[ready,loaded,trip,template,format,fit,metricIds,key]);
+  function toggleMetric(id:ReportMetricId){
+    setMetricIds(old=>old.includes(id)?(old.length>1?old.filter(x=>x!==id):old):(old.length<MAX_REPORT_METRICS?[...old,id]:old));
+  }
   function choose(c:Choice){setPhotoError("");setRenderError("");setShareError("");setChoice(c);}
   function local(file:File|undefined){
     if(!file)return;
@@ -101,8 +106,18 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
         <div><p className="text-sm font-bold">テンプレート</p><div className="mt-2 grid grid-cols-3 gap-2">
           {templates.map(t=><button type="button" key={t.value} disabled={choice?.kind==="none"&&t.value!=="data"} aria-pressed={template===t.value} className={option(template===t.value)+" disabled:opacity-40"} onClick={()=>setTemplate(t.value)}>{t.label}<span className="mt-1 block text-[10px] font-normal">{t.description}</span></button>)}
         </div></div>
+        {template==="data"&&<fieldset className="rounded-lg border border-slate-200 bg-white p-3">
+          <legend className="px-1 text-sm font-bold">表示するデータ（1〜4項目）</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {availableMetrics.map(m=><label key={m.id} className={"flex min-h-[44px] items-center gap-2 rounded-md border px-3 py-2 text-sm "+(metricIds.includes(m.id)?"border-teal-500 bg-teal-50":"border-slate-200")}>
+              <input type="checkbox" className="h-4 w-4 accent-teal-700" checked={metricIds.includes(m.id)} disabled={metricIds.includes(m.id)?metricIds.length===1:metricIds.length>=MAX_REPORT_METRICS} onChange={()=>toggleMetric(m.id)}/>
+              <span className="min-w-0"><span className="block font-medium">{m.label}</span><span className="text-xs text-slate-600">{m.value} {m.unit}</span></span>
+            </label>)}
+          </div>
+          <p className="mt-2 text-xs text-slate-600">記録済みの項目のみ選べます。最大サイズは計測記録内の値です。</p>
+        </fieldset>}
         <div><p className="text-sm font-bold">画像サイズ</p><div className="mt-2 grid grid-cols-3 gap-2">{formats.map(f=><button type="button" key={f.value} aria-pressed={format===f.value} className={option(format===f.value)} onClick={()=>setFormat(f.value)}>{f.label}</button>)}</div></div>
-        {choice?.kind!=="none"&&<div><p className="text-sm font-bold">写真の表示</p><div className="mt-2 grid grid-cols-2 gap-2"><button type="button" aria-pressed={fit==="contain"} className={option(fit==="contain")} onClick={()=>setFit("contain")}>全体を表示</button><button type="button" aria-pressed={fit==="cover"} className={option(fit==="cover")} onClick={()=>setFit("cover")}>枠いっぱい</button></div></div>}
+        {choice?.kind!=="none"&&<div><p className="text-sm font-bold">写真の表示</p><div className="mt-2 grid grid-cols-2 gap-2"><button type="button" aria-pressed={fit==="cover"} className={option(fit==="cover")} onClick={()=>setFit("cover")}>全面背景<span className="mt-1 block text-xs font-normal">写真に文字を重ねる</span></button><button type="button" aria-pressed={fit==="contain"} className={option(fit==="contain")} onClick={()=>setFit("contain")}>写真全体<span className="mt-1 block text-xs font-normal">集合写真・見切れ防止</span></button></div><p className="mt-2 text-xs text-slate-600">全面背景では画像サイズに合わせて写真がトリミングされます。</p></div>}
       </div>
       <div className="min-w-0">
         <p className="mb-2 text-sm font-bold">完成プレビュー</p>

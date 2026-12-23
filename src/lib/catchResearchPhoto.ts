@@ -30,11 +30,39 @@ export function fitPhoto(sw:number, sh:number, w:number, h:number, fit:ReportFit
   const scale = fit === "contain" ? Math.min(w/sw,h/sh) : Math.max(w/sw,h/sh);
   return { x:(w-sw*scale)/2, y:(h-sh*scale)/2, width:sw*scale, height:sh*scale };
 }
-export function reportMetrics(t:TripInput, largeCm:number) {
-  return {
-    total: String(t.count), totalLabel: t.source === "captain" ? "船中釣果" : "本人釣果",
-    max: t.maxSizeCm === null ? null : String(t.maxSizeCm),
-    large: t.measuredCount && t.largeCount !== null ? {label:largeCm+"cm以上（計測"+t.measuredCount+"匹）", value:String(t.largeCount), unit:"匹"} : null,
-    cpue: t.personMinutes ? {label:"1人1時間あたり",value:(t.count/(t.personMinutes/60)).toFixed(2),unit:"匹"} : null
-  };
+export const REPORT_METRIC_IDS = ["total","max","measured","cpue","effort"] as const;
+export type ReportMetricId = (typeof REPORT_METRIC_IDS)[number];
+export type ReportMetric = { id:ReportMetricId; label:string; value:string; unit:string; note?:string };
+export const MAX_REPORT_METRICS = 4;
+export function reportMetricOptions(t:TripInput):ReportMetric[] {
+  const result:ReportMetric[] = [{id:"total",label:t.source==="captain"?"船中釣果":"本人釣果",value:String(t.count),unit:"匹"}];
+  if(t.maxSizeCm!==null)result.push({id:"max",label:"この日の最大",value:String(t.maxSizeCm),unit:"cm",note:"計測記録内"});
+  if(t.measuredCount!==null)result.push({id:"measured",label:"計測した魚",value:String(t.measuredCount),unit:"匹"});
+  if(t.personMinutes!==null&&t.personMinutes>0){
+    result.push({id:"cpue",label:"1人1時間あたり",value:(t.count/(t.personMinutes/60)).toFixed(2),unit:"匹"});
+    result.push({id:"effort",label:"合計実釣人時",value:(t.personMinutes/60).toFixed(1),unit:"人時"});
+  }
+  return result;
+}
+export function defaultReportMetricIds(t:TripInput):ReportMetricId[] {
+  return reportMetricOptions(t).filter(m=>m.id==="total"||m.id==="max").map(m=>m.id);
+}
+export function reportDisplayMetrics(t:TripInput, template:ReportTemplate, selected:readonly ReportMetricId[]):ReportMetric[] {
+  const metrics=reportMetricOptions(t);
+  if(template==="simple")return [];
+  if(template==="catch")return metrics.filter(m=>m.id==="total"||m.id==="max");
+  const chosen=metrics.filter(m=>selected.includes(m.id)).slice(0,MAX_REPORT_METRICS);
+  return chosen.length?chosen:metrics.slice(0,1);
+}
+/** Layout shared by all output formats; all measurements use 1080px canvas width. */
+export function reportLayout(height:number,metricCount:number,hasPhoto:boolean){
+  const story=height>1600;
+  const top=story?108:52, headerBottom=top+185;
+  const bottom=story?125:46, logoTop=height-bottom-94;
+  const rowCount=Math.ceil(metricCount/2);
+  const rowHeight=hasPhoto?(metricCount===1?190:174):(story?250:210);
+  const gap=hasPhoto?24:40;
+  const metricHeight=rowCount*rowHeight;
+  const statsTop=hasPhoto?logoTop-gap-metricHeight:headerBottom+(logoTop-gap-headerBottom-metricHeight)/2;
+  return {top,headerBottom,logoTop,statsTop,rowHeight,photoBottom:metricCount?statsTop-22:logoTop-22};
 }
