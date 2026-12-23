@@ -172,7 +172,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
       <h1 className="mt-2 text-2xl font-black sm:text-3xl">釣行の振り返り</h1>
       <p className="mt-3 text-sm leading-relaxed text-teal-50">記録した釣果から、その日の実釣記録を作成し、SNS投稿文・画像と分析に活用できます。</p>
       <div className="mt-4 flex flex-wrap gap-2"><a href="#research-trip" className="rounded bg-white px-4 py-3 text-sm font-bold text-ink">実釣記録を作成 ↓</a><a href="#research-history" className="rounded border border-teal-200 px-4 py-3 text-sm font-bold text-white">保存した記録・レポート</a></div>
-      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.3：釣果入力補助・記録・統計分析・SNS用画像。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
+      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.4：釣果入力補助・記録・統計分析・SNS用画像。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
     </section>
     <div aria-live="polite" className="space-y-2">
       {!ready&&!error&&<p className="text-sm">保存済みの記録を読み込み中です。</p>}
@@ -181,7 +181,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
       <div className="flex flex-wrap gap-2"><button className={secondaryClass} disabled={busy} onClick={()=>void perform(reload)}>再読み込み</button><button className={secondaryClass} disabled={!ready||busy} onClick={download}>自分の記録・評価をJSON出力</button></div>
     </div>
     {reportTrip&&<ResearchPostCard key={reportTrip.id+":"+reportTrip.revision} trip={reportTrip} userId={userId} photos={photos} loading={catchLoading} error={catchError} onClose={()=>setReportId("")}/>}
-    <div className="grid gap-5 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.15fr)]">
+    <div className="grid gap-5 items-start lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
       <section className={cardClass} id="research-trip">
         <h2 className="text-xl font-black">{editing?"釣行記録を訂正":"実釣記録を追加"}</h2>
         <p className="mt-2 text-sm text-slate-600">日付・便・集計対象を選び、釣果ログから入力を補助します。釣果0匹や船中総数の手入力もできます。</p>
@@ -211,8 +211,19 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
           <div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={!ready||busy||!consent||(!editing&&!!existing)} type="submit">{editing?"訂正を保存":"釣行記録を保存"}</button>{editing&&<button type="button" className={secondaryClass} onClick={reset}>編集を取り消す</button>}</div>
         </form>
       </section>
-      <section className={cardClass}>
-        <h2 className="text-xl font-black">昨対比較・研究</h2>
+    <section className={cardClass} id="research-history">
+      <h2 className="text-xl font-black">釣行記録（{trips.length}件）</h2>
+      {!trips.length&&<p className="mt-2 text-sm text-slate-600">記録がありません。実釣済みの釣行を追加してください。</p>}
+      <div className="mt-3 divide-y divide-teal-100">{trips.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{RESEARCH_FIELDS[t.field].label}・{t.date}・{SLOT_LABELS[t.slot]}</p><p className="text-sm text-slate-600">{sourceText[t.source]}：{t.count}匹 · 実釣人分 {t.personMinutes??"未記録"} · 計測 {t.measuredCount??"未記録"}</p></div><div className="flex gap-2"><button className={secondaryClass} disabled={busy||!ready} onClick={()=>edit(t)}>編集</button><button type="button" className={secondaryClass} disabled={busy||!ready} onClick={()=>{setReportId(t.id);document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});}}>レポート作成</button><button className="rounded border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-40" disabled={busy||!ready} onClick={()=>remove(t)}>削除</button></div></div>)}</div>
+    </section>
+    </div>
+    <details className={cardClass+" group"}>
+      <summary className="cursor-pointer list-none">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="font-bold text-ink">昨対比較・研究</h2><p className="mt-1 text-xs text-slate-600">{ready&&analysis?("比較対象：前年 "+analysis.previous.trips+"件・今年 "+analysis.current.trips+"件"):"記録が蓄積されると比較分析できます。"}</p></div>
+          <span className="text-sm font-bold text-water"><span className="group-open:hidden">分析を開く ＋</span><span className="hidden group-open:inline">閉じる −</span></span>
+        </div>
+      </summary>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium">フィールド<select className={inputClass+" mt-1"} value={field} onChange={e=>setField(e.target.value as ResearchField)}>{Object.entries(RESEARCH_FIELDS).map(([k,v])=><option key={k} value={k}>{v.label} / {v.fish}</option>)}</select></label>
           <label className="text-sm font-medium">対象月<input className={inputClass+" mt-1"} type="month" min="2000-01" max={jstDate().slice(0,7)} value={month} onChange={e=>setMonth(e.target.value)}/></label>
@@ -250,18 +261,12 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
             <button className={buttonClass} disabled={!ready||busy||!findingKey}>根拠と評価を保存</button>
           </form>
         </>:<p className="mt-4 rounded bg-foam p-3 text-sm text-slate-600">{ready?"対象月を確認してください。":"保存領域に接続してから比較を開始します。"}</p>}
-      </section>
-    </div>
-    <section className={cardClass} id="research-history">
-      <h2 className="text-xl font-black">釣行記録（{trips.length}件）</h2>
-      {!trips.length&&<p className="mt-2 text-sm text-slate-600">記録がありません。実釣済みの釣行を追加してください。</p>}
-      <div className="mt-3 divide-y divide-teal-100">{trips.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{RESEARCH_FIELDS[t.field].label}・{t.date}・{SLOT_LABELS[t.slot]}</p><p className="text-sm text-slate-600">{sourceText[t.source]}：{t.count}匹 · 実釣人分 {t.personMinutes??"未記録"} · 計測 {t.measuredCount??"未記録"}</p></div><div className="flex gap-2"><button className={secondaryClass} disabled={busy||!ready} onClick={()=>edit(t)}>編集</button><button type="button" className={secondaryClass} disabled={busy||!ready} onClick={()=>{setReportId(t.id);document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});}}>レポート作成</button><button className="rounded border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-40" disabled={busy||!ready} onClick={()=>remove(t)}>削除</button></div></div>)}</div>
-    </section>
-    <section className={cardClass}>
-      <h2 className="text-xl font-black">分析評価ログ（{reviews.length}件）</h2>
+    </details>
+    <details className={cardClass+" group"}>
+      <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">分析評価ログ（{reviews.length}件）</h2><span className="text-sm font-bold text-water"><span className="group-open:hidden">開く ＋</span><span className="hidden group-open:inline">閉じる −</span></span></summary>
       <p className="mt-2 text-sm text-slate-600">評価と根拠は保存時点のスナップショットです。自動的にAIモデルを学習させたり外部送信することはありません。</p>
       <div className="mt-3 divide-y divide-teal-100">{reviews.map(r=><div key={r.id} className="space-y-2 py-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold">{REVIEW_LABELS[r.rating]??r.rating} <span className="text-xs font-normal text-slate-600">{r.createdAt?.slice(0,10)??""}</span></p><button className="text-sm text-rose-700 underline disabled:opacity-40" disabled={busy||!ready} onClick={()=>{if(window.confirm("この評価を削除しますか？"))void perform(async()=>{await removeResearchReview(userId,r.id);setMessage("評価を削除しました。");try{await reload();}catch(e){setReady(false);setError("削除済みですが再読み込みに失敗しました。 "+errText(e));}});}}>削除</button></div><p className="text-sm">{r.findingText}</p>{r.note&&<p className="text-xs text-slate-700">{r.note}</p>}</div>)}</div>
-    </section>
+    </details>
   </main>;
 }
 
