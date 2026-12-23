@@ -144,3 +144,69 @@ export function analyzeResearch(trips: ResearchTrip[], selection: ResearchSelect
   return { version:RESEARCH_VERSION, selection, periods, previous,current,canAdjust,rising,falling,adjusted,within,composition,observedChange:both?changePct(previous.count,current.count):null,cpueChange:changePct(previous.cpue,current.cpue),adjustedChange:changePct(previous.cpue,adjusted), findings, recordIds:{previous:previousTrips.map(t=>t.id).sort(),current:currentTrips.map(t=>t.id).sort()},recordRevisions:[...previousTrips,...currentTrips].map(t=>({id:t.id,revision:t.revision??null})).sort((a,b)=>a.id.localeCompare(b.id)) };
 }
 export type ResearchAnalysis=NonNullable<ReturnType<typeof analyzeResearch>>;
+
+
+// Daily review uses only explicit, account-owned catch records; no location or photo data.
+export type ResearchCatchCandidate = {
+  id: string; caughtAt: string; date: string; field: ResearchField; sizeCm: number | null; personal: boolean;
+};
+const researchFishAliases: Record<ResearchField, string[]> = {
+  mcl3: ["マダイ","真鯛","まだい","真ダイ","red sea bream","red seabream","red_sea_bream"],
+  tapiyota: ["クロダイ","黒鯛","くろだい","チヌ","ちぬ","black sea bream","black seabream","black_sea_bream"]
+};
+export function researchDateFromTimestamp(value: unknown): string | null {
+  // Require the actual recorded time and an explicit timezone; never substitute today's date.
+  let d: Date;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && validDate(value.slice(0,10))) d = new Date(value);
+  else if (value instanceof Date) d = value;
+  else if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
+    try { d = value.toDate(); } catch { return null; }
+  } else return null;
+  if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return null;
+  const date = jstDate(d);
+  return validDate(date) && date <= jstDate() ? date : null;
+}
+export function normalizeResearchCatch(id: string, raw: Record<string,unknown>, uid: string): ResearchCatchCandidate | null {
+  if (!id || !uid || raw.userId !== uid) return null;
+  const date = researchDateFromTimestamp(raw.caughtAt);
+  if (!date || typeof raw.fishType !== "string") return null;
+  const name = raw.fishType.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ");
+  const field = (Object.keys(researchFishAliases) as ResearchField[]).find(key => researchFishAliases[key].includes(name));
+  if (!field) return null;
+  const time = raw.caughtAt;
+  // researchDateFromTimestamp accepted only an explicit timestamp.
+  const caughtAt = typeof time === "string" ? new Date(time).toISOString() : time instanceof Date ? time.toISOString() : (time as {toDate:()=>Date}).toDate().toISOString();
+  const sizeCm = typeof raw.sizeCm === "number" && Number.isFinite(raw.sizeCm) && raw.sizeCm > 0 && raw.sizeCm <= 500 ? raw.sizeCm : null;
+  const actual = typeof raw.actualAnglerUserId === "string" && raw.actualAnglerUserId ? raw.actualAnglerUserId : raw.userId;
+  const posted = typeof raw.postedByUserId === "string" && raw.postedByUserId ? raw.postedByUserId : raw.userId;
+  return {id,caughtAt,date,field,sizeCm,personal:raw.isProxyPost!==true && actual===uid && posted===uid};
+}
+export function researchCandidatesForTrip(items: ResearchCatchCandidate[], date: string, field: ResearchField, source: TripInput["source"]) {
+  const seen = new Set<string>();
+  return items.filter(item => {
+    if(item.date!==date || item.field!==field || (source==="personal" && !item.personal) || seen.has(item.id)) return false;
+    seen.add(item.id); return true;
+  }).sort((a,b)=>a.caughtAt.localeCompare(b.caughtAt)||a.id.localeCompare(b.id));
+}
+export function summarizeResearchSelection(items: ResearchCatchCandidate[], ids: string[], field: ResearchField) {
+  const selected = new Set(ids), seen = new Set<string>(), sizes:number[]=[];
+  let count=0;
+  for(const item of items) {
+    if(item.field!==field || !selected.has(item.id) || seen.has(item.id)) continue;
+    seen.add(item.id); count++;
+    if(item.sizeCm!==null) sizes.push(item.sizeCm);
+  }
+  return {count, measuredCount:sizes.length, largeCount:sizes.filter(size=>size>=RESEARCH_FIELDS[field].largeCm).length, maxSizeCm:sizes.length?Math.max(...sizes):null};
+}
+export function calculatePersonMinutes(people: number, minutes: number): number | null {
+  if(!Number.isSafeInteger(people)||people<1||!Number.isSafeInteger(minutes)||minutes<1) return null;
+  const result=people*minutes;
+  return Number.isSafeInteger(result)&&result<=144000?result:null;
+}
+export function formatResearchPost(t: TripInput): string {
+  const f=RESEARCH_FIELDS[t.field];
+  const lines=[`【${f.label}｜${t.date} ${SLOT_LABELS[t.slot]}】`,`${f.fish} ${t.source==="captain"?"船中釣果":"本人釣果"}：${t.count}匹`];
+  if(t.maxSizeCm!==null) lines.push(`記録上の最大サイズ：${t.maxSizeCm}cm`);
+  if(t.measuredCount!==null&&t.largeCount!==null&&t.measuredCount>0) lines.push(`${f.largeCm}cm以上：${t.largeCount}匹（計測した${t.measuredCount}匹のうち）`);
+  return [...lines,"釣果記録・分析：TSURILOGUE","#TSURILOGUE #釣果 #"+f.method].join("\n");
+}
