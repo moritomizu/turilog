@@ -4,6 +4,8 @@ import { getUserProfile } from "@/lib/userProfiles";
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
 import { RESEARCH_VERSION, REVIEW_RATINGS, tripId, validateTrip, normalizeResearchCatch, type ResearchCatchCandidate, type ResearchTrip, type TripInput, type ResearchAnalysis, type ReviewRating } from "@/lib/catchResearch";
 
+import { ownedResearchPhotoUrl, type ResearchPhotoCandidate } from "@/lib/catchResearchPhoto";
+
 export type StoredTrip = ResearchTrip & { revision: number };
 export type StoredReview = { id: string; version: string; rating: ReviewRating; findingKey: string; findingText: string; evidence: string; note: string; createdAt: string | null };
 function assertSelf(uid: string) {
@@ -20,15 +22,23 @@ export async function hasCatchResearchAccess(uid:string):Promise<boolean> {
   assertSelf(uid);
   return grant.exists()&&grant.data().enabled===true;
 }
-export async function loadResearchCatchCandidates(uid:string):Promise<ResearchCatchCandidate[]> {
+export async function loadResearchCatchCatalog(uid:string):Promise<{records:ResearchCatchCandidate[];photos:ResearchPhotoCandidate[]}> {
   assertSelf(uid);
   const snapshot=await getDocsFromServer(query(collection(getFirebaseDb(),"catches"),where("userId","==",uid)));
   assertSelf(uid);
   // Read only the fields needed for candidates. No catch document is modified.
-  return snapshot.docs.flatMap(d=>{
-    const candidate=normalizeResearchCatch(d.id,d.data(),uid);
-    return candidate?[candidate]:[];
-  });
+  const records:ResearchCatchCandidate[]=[],photos:ResearchPhotoCandidate[]=[];
+  for(const d of snapshot.docs){
+    const raw=d.data(),candidate=normalizeResearchCatch(d.id,raw,uid);
+    if(!candidate) continue;
+    records.push(candidate);
+    const url=ownedResearchPhotoUrl(raw.imageUrl,uid,process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET);
+    if(url) photos.push({...candidate,url});
+  }
+  return {records,photos};
+}
+export async function loadResearchCatchCandidates(uid:string):Promise<ResearchCatchCandidate[]> {
+  return (await loadResearchCatchCatalog(uid)).records;
 }
 function tripsRef(uid:string) {
   assertSelf(uid);
