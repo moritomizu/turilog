@@ -11,7 +11,7 @@ const adminLinks = [
   {
     href: "/admin/users",
     title: "ユーザー機能付与",
-    body: "テスターなど任意ユーザーへPremium・Organizer・Group Pro機能を個別に付与・解除します。",
+    body: "Premium・Organizer・Group Pro機能とCatch Intelligenceの実証実験参加権限を個別に付与・解除します。",
     label: "ユーザー管理"
   },
   {
