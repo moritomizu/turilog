@@ -63,6 +63,6 @@ assert.equal(calculatePersonMinutes(0,180),null);
 assert.equal(calculatePersonMinutes(1.5,180),null);
 assert.equal(calculatePersonMinutes(1000,1000),null);
 const post=formatResearchPost({...base,count:5,measuredCount:2,largeCount:1,maxSizeCm:53});
-assert.match(post,/船中釣果：5匹/);assert.match(post,/記録上の最大サイズ：53cm/);assert.match(post,/計測した2匹のうち/);assert.ok(!post.includes("ポイント"));
+assert.ok(post.includes("https://www.tsurilogue.com/ja"));assert.match(post,/船中釣果：5匹/);assert.match(post,/記録上の最大サイズ：53cm/);assert.match(post,/計測した2匹のうち/);assert.ok(!post.includes("ポイント"));
 assert.match(formatResearchPost({...base,source:"personal"}),/本人釣果：0匹/);
 console.log("PASS: daily-review date and fish matching, ownership and proxy exclusion, selection deduplication, measured sizes, effort calculator and copyable factual post.");
