@@ -208,5 +208,5 @@ export function formatResearchPost(t: TripInput): string {
   const lines=[`【${f.label}｜${t.date} ${SLOT_LABELS[t.slot]}】`,`${f.fish} ${t.source==="captain"?"船中釣果":"本人釣果"}：${t.count}匹`];
   if(t.maxSizeCm!==null) lines.push(`記録上の最大サイズ：${t.maxSizeCm}cm`);
   if(t.measuredCount!==null&&t.largeCount!==null&&t.measuredCount>0) lines.push(`${f.largeCm}cm以上：${t.largeCount}匹（計測した${t.measuredCount}匹のうち）`);
-  return [...lines,"釣果記録・分析：TSURILOGUE","#TSURILOGUE #釣果 #"+f.method].join("\n");
+  return [...lines,"釣果記録・分析：TSURILOGUE","https://www.tsurilogue.com/ja","#TSURILOGUE #釣果 #"+f.method].join("\n");
 }

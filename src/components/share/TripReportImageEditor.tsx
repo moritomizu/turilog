@@ -1,0 +1,124 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getFirebaseAuth } from "@/lib/firebase";
+import type { TripInput } from "@/lib/catchResearch";
+import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit } from "@/lib/catchResearchPhoto";
+import { renderTripReport } from "@/lib/catchResearchImage";
+
+type Choice={kind:"existing";id:string;serial:number}|{kind:"local";file:File;serial:number}|{kind:"none";serial:number};
+type Loaded={serial:number;blob:Blob|null};
+type Output={key:string;blob:Blob;url:string};
+const templates = [{value:"simple",label:"SIMPLE",description:"写真を主役に"},{value:"catch",label:"CATCH",description:"総釣果・最大サイズ"},{value:"data",label:"DATA",description:"計測・実釣効率"}] as const;
+const formats = [{value:"feed",label:"縦長 4:5"},{value:"square",label:"正方形 1:1"},{value:"story",label:"ストーリー 9:16"}] as const;
+const option=(selected:boolean)=>"rounded-lg border px-3 py-2 min-h-[44px] text-sm font-bold "+(selected?"border-teal-700 bg-teal-50 text-teal-900 ring-1 ring-teal-700":"border-slate-200 bg-white text-slate-700");
+const action="rounded-lg border border-teal-700 px-3 py-3 text-sm font-bold text-teal-800";
+export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:TripInput;userId:string;photos:ResearchPhotoCandidate[];loading:boolean;error:string}){
+  const matching=useMemo(()=>photosForTrip(photos,trip),[photos,trip]);
+  const serial=useRef(0),input=useRef<HTMLInputElement>(null);
+  const [choice,setChoice]=useState<Choice|null>(null);
+  const [loaded,setLoaded]=useState<Loaded|null>(null);
+  const [template,setTemplate]=useState<ReportTemplate>("catch");
+  const [format,setFormat]=useState<ReportFormat>("feed");
+  const [fit,setFit]=useState<ReportFit>("contain");
+  const [output,setOutput]=useState<Output|null>(null);
+  const [photoError,setPhotoError]=useState("");
+  const [renderError,setRenderError]=useState("");
+  const [shareError,setShareError]=useState("");
+  const [more,setMore]=useState(false);
+  const key=choice?choice.serial+":"+template+":"+format+":"+fit:"";
+  const current=output?.key===key?output:null;
+  const ready=choice!==null&&loaded?.serial===choice.serial;
+  const filename="tsurilogue-"+trip.field+"-"+trip.date+"-"+trip.slot+"-"+template+"-"+format+".png";
+  useEffect(()=>{
+    if(!choice)return;
+    let active=true;const controller=new AbortController();
+    setPhotoError("");setLoaded(null);
+    (async()=>{
+      let blob:Blob|null=null;
+      if(choice.kind==="local")blob=choice.file;
+      if(choice.kind==="existing"){
+        const user=getFirebaseAuth().currentUser;
+        if(user?.uid!==userId)throw new Error("再ログインしてください。");
+        const token=await user.getIdToken();
+        if(controller.signal.aborted)return;
+        const response=await fetch("/api/catch-intelligence/photo?catchId="+encodeURIComponent(choice.id),{headers:{Authorization:"Bearer "+token},signal:controller.signal,cache:"no-store"});
+        if(!response.ok)throw new Error("写真を取得できません。端末にある写真を選択してください。");
+        blob=await response.blob();
+      }
+      if(blob&&(blob.size>MAX_REPORT_PHOTO_BYTES||!REPORT_IMAGE_TYPES.includes(blob.type)))throw new Error("20MB以内のJPEG・PNGなどの画像を選んでください。");
+      if(active)setLoaded({serial:choice.serial,blob});
+    })().catch(e=>{if(active)setPhotoError(e instanceof Error?e.message:"写真を読み込めません。");});
+    return()=>{active=false;controller.abort();};
+  },[choice,userId]);
+  useEffect(()=>{
+    if(!ready||!loaded)return;
+    let active=true,url="";
+    setRenderError("");setShareError("");setOutput(null);
+    renderTripReport(trip,loaded.blob,template,format,fit).then(blob=>{
+      if(!active)return;
+      url=URL.createObjectURL(blob);setOutput({key,blob,url});
+    }).catch(e=>{if(active)setRenderError(e instanceof Error?e.message:"画像を作成できません。");});
+    return()=>{active=false;if(url)URL.revokeObjectURL(url);};
+  },[ready,loaded,trip,template,format,fit,key]);
+  function choose(c:Choice){setPhotoError("");setRenderError("");setShareError("");setChoice(c);}
+  function local(file:File|undefined){
+    if(!file)return;
+    choose({kind:"local",file,serial:++serial.current});
+    if(input.current)input.current.value="";
+  }
+  async function share(){
+    if(!current)return;
+    const file=new File([current.blob],filename,{type:"image/png"});
+    try{
+      if(!navigator.canShare?.({files:[file]})||!navigator.share){setShareError("この端末では画像共有が使えません。PNG画像を保存してください。");return;}
+      await navigator.share({files:[file]});
+    }catch(e){if(!(e instanceof DOMException&&e.name==="AbortError"))setShareError("共有できませんでした。PNG画像を保存してください。");}
+  }
+  return <div className="mt-6 border-t border-teal-100 pt-5">
+    <h3 className="text-lg font-black text-ink">釣果ダイジェスト画像</h3>
+    <p className="mt-1 text-sm text-slate-600">その日の象徴となる1枚を選びます。1匹ごとの釣果記録・集計値は変更しません。</p>
+    <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-4">
+        <div>
+          <p className="font-bold text-sm">代表写真</p>
+          <p className="mt-1 text-xs text-slate-600">同日・対象魚種の釣果写真（記録サイズ順）。便や釣行が一致する写真を選択してください。</p>
+          {loading?<p className="my-2 text-sm text-slate-600">釣果写真を確認中…</p>:error?<p className="my-2 text-sm text-rose-700">釣果写真を取得できません。端末から選択できます。</p>:matching.length===0?<p className="my-2 text-sm text-slate-600">該当する釣果写真はありません。</p>:<div className="mt-2 grid grid-cols-3 gap-2">
+            {matching.slice(0,more?undefined:9).map(p=><button type="button" key={p.id} aria-pressed={choice?.kind==="existing"&&choice.id===p.id} onClick={()=>choose({kind:"existing",id:p.id,serial:++serial.current})} className={"min-w-0 overflow-hidden rounded-lg border text-left "+(choice?.kind==="existing"&&choice.id===p.id?"border-teal-700 ring-2 ring-teal-700":"border-slate-200")}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.url} loading="lazy" referrerPolicy="no-referrer" alt={p.sizeCm===null?"同日の釣果写真":p.sizeCm+"cmの釣果写真"} className="aspect-square w-full bg-slate-100 object-cover"/>
+              <span className="block px-1.5 py-2 text-xs font-bold">{p.sizeCm===null?"未計測":p.sizeCm+" cm"}</span>
+            </button>)}
+          </div>}
+          {matching.length>9&&<button type="button" className="mt-2 text-sm font-bold text-teal-800 underline" onClick={()=>setMore(!more)}>{more?"閉じる":"さらに表示（"+matching.length+"枚）"}</button>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif" className="sr-only" onChange={e=>local(e.target.files?.[0])} aria-label="端末から代表写真を選択"/>
+            <button type="button" className={option(choice?.kind==="local")} onClick={()=>input.current?.click()}>端末から写真を選ぶ</button>
+            <button type="button" className={option(choice?.kind==="none")} onClick={()=>{setTemplate("data");choose({kind:"none",serial:++serial.current});}}>写真なし・データのみ</button>
+          </div>
+          {choice?.kind==="local"&&<p className="mt-2 break-all text-xs text-slate-600">選択中：{choice.file.name}（端末内で使用・アップロードなし）</p>}
+          {photoError&&<p role="alert" className="mt-2 text-sm text-rose-700">{photoError}</p>}
+        </div>
+        <div><p className="text-sm font-bold">テンプレート</p><div className="mt-2 grid grid-cols-3 gap-2">
+          {templates.map(t=><button type="button" key={t.value} disabled={choice?.kind==="none"&&t.value!=="data"} aria-pressed={template===t.value} className={option(template===t.value)+" disabled:opacity-40"} onClick={()=>setTemplate(t.value)}>{t.label}<span className="mt-1 block text-[10px] font-normal">{t.description}</span></button>)}
+        </div></div>
+        <div><p className="text-sm font-bold">画像サイズ</p><div className="mt-2 grid grid-cols-3 gap-2">{formats.map(f=><button type="button" key={f.value} aria-pressed={format===f.value} className={option(format===f.value)} onClick={()=>setFormat(f.value)}>{f.label}</button>)}</div></div>
+        {choice?.kind!=="none"&&<div><p className="text-sm font-bold">写真の表示</p><div className="mt-2 grid grid-cols-2 gap-2"><button type="button" aria-pressed={fit==="contain"} className={option(fit==="contain")} onClick={()=>setFit("contain")}>全体を表示</button><button type="button" aria-pressed={fit==="cover"} className={option(fit==="cover")} onClick={()=>setFit("cover")}>枠いっぱい</button></div></div>}
+      </div>
+      <div className="min-w-0">
+        <p className="mb-2 text-sm font-bold">完成プレビュー</p>
+        <div className="flex min-h-48 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 p-3">
+          {current ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={current.url} alt="釣果ダイジェスト画像の完成プレビュー" className="max-h-[640px] w-auto max-w-full rounded shadow-sm"/>
+          ):<p aria-live="polite" className="p-4 text-center text-sm text-slate-600">{photoError||renderError||(!choice?"代表写真またはデータのみを選択すると、ここに画像が表示されます。":!ready?"写真を読み込み中…":"画像を生成中…")}</p>}
+        </div>
+        {current&&<div className="mt-3 flex flex-wrap gap-2">
+          <a href={current.url} download={filename} className="rounded-lg bg-teal-800 px-4 py-3 text-sm font-bold text-white">PNG画像を保存</a>
+          <button type="button" className={action} onClick={()=>void share()}>画像を共有</button>
+        </div>}
+        {shareError&&<p role="alert" className="mt-2 text-sm text-rose-700">{shareError}</p>}
+        <p className="mt-3 text-xs leading-relaxed text-slate-600">画像は自動公開されません。写真に写った位置情報・お客様の顔・共有の許可を確認してください。元の写真は変更しません。この画面を閉じると画像の選択はリセットされます。</p>
+      </div>
+    </div>
+  </div>;
+}

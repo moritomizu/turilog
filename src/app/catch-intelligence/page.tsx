@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { TripReportImageEditor } from "@/components/share/TripReportImageEditor";
+import type { ResearchPhotoCandidate } from "@/lib/catchResearchPhoto";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
 import { getFirebaseAuth } from "@/lib/firebase";
@@ -10,7 +12,7 @@ import {
   analyzeResearch, jstDate, validDate, validateTrip, tripId, researchCandidatesForTrip, summarizeResearchSelection,
   calculatePersonMinutes, formatResearchPost, type ResearchCatchCandidate, type TripInput, type ResearchField, type ResearchSlot, type ReviewRating
 } from "@/lib/catchResearch";
-import { hasCatchResearchAccess, loadResearchCatchCandidates, loadResearchTrips, loadResearchReviews, saveResearchTrip, saveResearchReview, removeResearchTrip, removeResearchReview, type StoredTrip, type StoredReview } from "@/lib/catchResearchStore";
+import { hasCatchResearchAccess, loadResearchCatchCatalog, loadResearchTrips, loadResearchReviews, saveResearchTrip, saveResearchReview, removeResearchTrip, removeResearchReview, type StoredTrip, type StoredReview } from "@/lib/catchResearchStore";
 
 const inputClass="w-full rounded border border-teal-100 bg-white px-3 py-2 text-ink";
 const cardClass="rounded-xl border border-teal-100 bg-white p-4 shadow-soft sm:p-6";
@@ -68,6 +70,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
   const [reviews,setReviews]=useState<StoredReview[]>([]);
   const [draft,setDraft]=useState<Draft>(()=>initial("mcl3",initialDate));
   const [candidates,setCandidates]=useState<ResearchCatchCandidate[]>([]);
+  const [photos,setPhotos]=useState<ResearchPhotoCandidate[]>([]);
   const [catchError,setCatchError]=useState("");
   const [catchLoading,setCatchLoading]=useState(true);
   const [catchReload,setCatchReload]=useState(0);
@@ -91,8 +94,8 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
   const reportTrip=trips.find(t=>t.id===reportId);
   useEffect(()=>{
     let active=true;
-    setCatchLoading(true);setCatchError("");setCandidates([]);
-    loadResearchCatchCandidates(userId).then(items=>{if(active)setCandidates(items);}).catch(e=>{if(active)setCatchError(errText(e));}).finally(()=>{if(active)setCatchLoading(false);});
+    setCatchLoading(true);setCatchError("");setCandidates([]);setPhotos([]);
+    loadResearchCatchCatalog(userId).then(items=>{if(active){setCandidates(items.records);setPhotos(items.photos);}}).catch(e=>{if(active)setCatchError(errText(e));}).finally(()=>{if(active)setCatchLoading(false);});
     return ()=>{active=false;};
   },[userId,catchReload]);
   const analysis=useMemo(()=>analyzeResearch(trips,{field,source,slot,month}),[trips,field,source,slot,month]);
@@ -136,7 +139,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
     if(err){setError(err);return;}
     void perform(async()=>{
       const id=await saveResearchTrip(userId,input,editing?.revision??null);
-      reset();setMessage("釣行を保存しました。下の投稿文を確認・コピーできます。");setReportId(id);
+      reset();setMessage("釣行を保存しました。投稿文・ダイジェスト画像を作成できます。");setReportId(id);
       setField(input.field);setSource(input.source);setMonth(input.date.slice(0,7));
       try{await reload();}catch(e){setReady(false);setError("保存済みですが再読み込みに失敗しました。重複入力せず再読み込みしてください。 "+errText(e));}
     });
@@ -167,9 +170,9 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
     <section className="rounded-xl bg-ink p-5 text-white sm:p-7">
       <p className="text-xs font-bold tracking-widest text-teal-200">TSURILOGUE / CATCH INTELLIGENCE</p>
       <h1 className="mt-2 text-2xl font-black sm:text-3xl">釣行の振り返り</h1>
-      <p className="mt-3 text-sm leading-relaxed text-teal-50">記録した釣果から、その日の実釣記録を作成し、SNS投稿文と分析に活用できます。</p>
-      <div className="mt-4 flex flex-wrap gap-2"><a href="#research-trip" className="rounded bg-white px-4 py-3 text-sm font-bold text-ink">実釣記録を作成 ↓</a><a href="#research-history" className="rounded border border-teal-200 px-4 py-3 text-sm font-bold text-white">保存した記録・投稿文</a></div>
-      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.2：釣果の入力補助・記録・統計分析。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
+      <p className="mt-3 text-sm leading-relaxed text-teal-50">記録した釣果から、その日の実釣記録を作成し、SNS投稿文・画像と分析に活用できます。</p>
+      <div className="mt-4 flex flex-wrap gap-2"><a href="#research-trip" className="rounded bg-white px-4 py-3 text-sm font-bold text-ink">実釣記録を作成 ↓</a><a href="#research-history" className="rounded border border-teal-200 px-4 py-3 text-sm font-bold text-white">保存した記録・レポート</a></div>
+      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.3：釣果入力補助・記録・統計分析・SNS用画像。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
     </section>
     <div aria-live="polite" className="space-y-2">
       {!ready&&!error&&<p className="text-sm">保存済みの記録を読み込み中です。</p>}
@@ -177,7 +180,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
       {message&&<p className="rounded bg-teal-50 p-3 text-sm text-water">{message}</p>}
       <div className="flex flex-wrap gap-2"><button className={secondaryClass} disabled={busy} onClick={()=>void perform(reload)}>再読み込み</button><button className={secondaryClass} disabled={!ready||busy} onClick={download}>自分の記録・評価をJSON出力</button></div>
     </div>
-    {reportTrip&&<ResearchPostCard key={reportTrip.id+":"+reportTrip.revision} trip={reportTrip} onClose={()=>setReportId("")}/>}
+    {reportTrip&&<ResearchPostCard key={reportTrip.id+":"+reportTrip.revision} trip={reportTrip} userId={userId} photos={photos} loading={catchLoading} error={catchError} onClose={()=>setReportId("")}/>}
     <div className="grid gap-5 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.15fr)]">
       <section className={cardClass} id="research-trip">
         <h2 className="text-xl font-black">{editing?"釣行記録を訂正":"実釣記録を追加"}</h2>
@@ -252,7 +255,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
     <section className={cardClass} id="research-history">
       <h2 className="text-xl font-black">釣行記録（{trips.length}件）</h2>
       {!trips.length&&<p className="mt-2 text-sm text-slate-600">記録がありません。実釣済みの釣行を追加してください。</p>}
-      <div className="mt-3 divide-y divide-teal-100">{trips.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{RESEARCH_FIELDS[t.field].label}・{t.date}・{SLOT_LABELS[t.slot]}</p><p className="text-sm text-slate-600">{sourceText[t.source]}：{t.count}匹 · 実釣人分 {t.personMinutes??"未記録"} · 計測 {t.measuredCount??"未記録"}</p></div><div className="flex gap-2"><button className={secondaryClass} disabled={busy||!ready} onClick={()=>edit(t)}>編集</button><button type="button" className={secondaryClass} disabled={busy||!ready} onClick={()=>{setReportId(t.id);document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});}}>投稿文</button><button className="rounded border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-40" disabled={busy||!ready} onClick={()=>remove(t)}>削除</button></div></div>)}</div>
+      <div className="mt-3 divide-y divide-teal-100">{trips.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{RESEARCH_FIELDS[t.field].label}・{t.date}・{SLOT_LABELS[t.slot]}</p><p className="text-sm text-slate-600">{sourceText[t.source]}：{t.count}匹 · 実釣人分 {t.personMinutes??"未記録"} · 計測 {t.measuredCount??"未記録"}</p></div><div className="flex gap-2"><button className={secondaryClass} disabled={busy||!ready} onClick={()=>edit(t)}>編集</button><button type="button" className={secondaryClass} disabled={busy||!ready} onClick={()=>{setReportId(t.id);document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});}}>レポート作成</button><button className="rounded border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-40" disabled={busy||!ready} onClick={()=>remove(t)}>削除</button></div></div>)}</div>
     </section>
     <section className={cardClass}>
       <h2 className="text-xl font-black">分析評価ログ（{reviews.length}件）</h2>
@@ -296,7 +299,7 @@ function PersonMinutesHelper({source,onApply}:{source:TripInput["source"];onAppl
     <button type="button" disabled={total===null} className={secondaryClass+" mt-2 w-full text-sm"} onClick={()=>{if(total!==null)onApply(total);}}>{total===null?"実釣人分に反映":total+"人分を反映"}</button>
   </details>;
 }
-function ResearchPostCard({trip,onClose}:{trip:StoredTrip;onClose:()=>void}){
+function ResearchPostCard({trip,userId,photos,loading,error,onClose}:{trip:StoredTrip;userId:string;photos:ResearchPhotoCandidate[];loading:boolean;error:string;onClose:()=>void}){
   const [text,setText]=useState(()=>formatResearchPost(trip));
   const [message,setMessage]=useState("");
   useEffect(()=>{document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});},[]);
@@ -306,5 +309,6 @@ function ResearchPostCard({trip,onClose}:{trip:StoredTrip;onClose:()=>void}){
     <textarea aria-label="SNS投稿文" rows={7} className={inputClass+" mt-3 text-sm leading-relaxed"} value={text} onChange={e=>{setText(e.target.value);setMessage("");}}/>
     <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!text.trim()} className={buttonClass} onClick={()=>void copy()}>投稿文をコピー</button><button type="button" className={secondaryClass} onClick={()=>{setText(formatResearchPost(trip));setMessage("");}}>記録から作り直す</button></div>
     {message&&<p aria-live="polite" className="mt-2 text-sm text-water">{message}</p>}
+    <TripReportImageEditor trip={trip} userId={userId} photos={photos} loading={loading} error={error}/>
   </section>;
 }
