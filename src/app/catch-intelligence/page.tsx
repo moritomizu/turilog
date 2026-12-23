@@ -172,7 +172,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
       <h1 className="mt-2 text-2xl font-black sm:text-3xl">釣行の振り返り</h1>
       <p className="mt-3 text-sm leading-relaxed text-teal-50">記録した釣果から、その日の実釣記録を作成し、SNS投稿文・画像と分析に活用できます。</p>
       <div className="mt-4 flex flex-wrap gap-2"><a href="#research-trip" className="rounded bg-white px-4 py-3 text-sm font-bold text-ink">実釣記録を作成 ↓</a><a href="#research-history" className="rounded border border-teal-200 px-4 py-3 text-sm font-bold text-white">保存した記録・レポート</a></div>
-      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.4：釣果入力補助・記録・統計分析・SNS用画像。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
+      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.5：釣果入力補助・記録・統計分析・SNS用画像。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
     </section>
     <div aria-live="polite" className="space-y-2">
       {!ready&&!error&&<p className="text-sm">保存済みの記録を読み込み中です。</p>}

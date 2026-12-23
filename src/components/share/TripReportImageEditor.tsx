@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getFirebaseAuth } from "@/lib/firebase";
 import type { TripInput } from "@/lib/catchResearch";
-import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, reportMetricOptions, defaultReportMetricIds, MAX_REPORT_METRICS, type ReportMetricId, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit } from "@/lib/catchResearchPhoto";
+import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, reportMetricOptions, defaultReportMetricIds, reportAnglerCount, MAX_REPORT_ANGLERS, MAX_REPORT_METRICS, type ReportMetricId, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit } from "@/lib/catchResearchPhoto";
 import { renderTripReport } from "@/lib/catchResearchImage";
 
 type Choice={kind:"existing";id:string;serial:number}|{kind:"local";file:File;serial:number}|{kind:"none";serial:number};
@@ -21,13 +21,16 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
   const [format,setFormat]=useState<ReportFormat>("feed");
   const [fit,setFit]=useState<ReportFit>("cover");
   const [metricIds,setMetricIds]=useState<ReportMetricId[]>(()=>defaultReportMetricIds(trip));
-  const availableMetrics=useMemo(()=>reportMetricOptions(trip),[trip]);
+  const [anglerInput,setAnglerInput]=useState("");
+  const anglerCount=trip.source==="captain"?reportAnglerCount(anglerInput):null;
+  const invalidAnglers=anglerInput.trim()!==""&&anglerCount===null;
+  const availableMetrics=useMemo(()=>reportMetricOptions(trip,anglerCount),[trip,anglerCount]);
   const [output,setOutput]=useState<Output|null>(null);
   const [photoError,setPhotoError]=useState("");
   const [renderError,setRenderError]=useState("");
   const [shareError,setShareError]=useState("");
   const [more,setMore]=useState(false);
-  const key=choice?choice.serial+":"+template+":"+format+":"+fit+":"+metricIds.join(","):"";
+  const key=choice?choice.serial+":"+template+":"+format+":"+fit+":"+metricIds.join(",")+":"+String(anglerCount):"";
   const current=output?.key===key?output:null;
   const ready=choice!==null&&loaded?.serial===choice.serial;
   const filename="tsurilogue-"+trip.field+"-"+trip.date+"-"+trip.slot+"-"+template+"-"+format+".png";
@@ -56,12 +59,21 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
     if(!ready||!loaded)return;
     let active=true,url="";
     setRenderError("");setShareError("");setOutput(null);
-    renderTripReport(trip,loaded.blob,template,format,fit,metricIds).then(blob=>{
+    renderTripReport(trip,loaded.blob,template,format,fit,metricIds,anglerCount).then(blob=>{
       if(!active)return;
       url=URL.createObjectURL(blob);setOutput({key,blob,url});
     }).catch(e=>{if(active)setRenderError(e instanceof Error?e.message:"画像を作成できません。");});
     return()=>{active=false;if(url)URL.revokeObjectURL(url);};
-  },[ready,loaded,trip,template,format,fit,metricIds,key]);
+  },[ready,loaded,trip,template,format,fit,metricIds,anglerCount,key]);
+  function updateAnglers(raw:string){
+    setAnglerInput(raw);
+    if(reportAnglerCount(raw)===null){
+      setMetricIds(old=>{
+        const kept=old.filter(id=>id!=="perAngler"&&id!=="anglers");
+        return kept.length?kept:["total"];
+      });
+    }
+  }
   function toggleMetric(id:ReportMetricId){
     setMetricIds(old=>old.includes(id)?(old.length>1?old.filter(x=>x!==id):old):(old.length<MAX_REPORT_METRICS?[...old,id]:old));
   }
@@ -108,13 +120,20 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
         </div></div>
         {template==="data"&&<fieldset className="rounded-lg border border-slate-200 bg-white p-3">
           <legend className="px-1 text-sm font-bold">表示するデータ（1〜4項目）</legend>
+          {trip.source==="captain"&&<div className="mb-3 rounded-lg bg-foam p-3">
+            <label className="block text-sm font-bold" htmlFor="report-angler-count">実際に釣りをした人数（名）</label>
+            <input id="report-angler-count" type="number" min={1} max={MAX_REPORT_ANGLERS} step={1} inputMode="numeric" value={anglerInput} aria-invalid={invalidAnglers} aria-describedby="report-angler-hint" placeholder="例：6" className="mt-2 w-full rounded border border-teal-200 bg-white px-3 py-2 text-sm text-ink" onChange={e=>updateAnglers(e.target.value)}/>
+            <p id="report-angler-hint" className="mt-1.5 text-xs leading-relaxed text-slate-600">船中総釣果に含まれる実釣者全員の人数（釣果0匹の方も含む）。1人あたり＝船中総釣果 ÷ 人数。今回の画像作成用で、入力した人数は記録には保存されません。</p>
+            {invalidAnglers&&<p role="alert" className="mt-1 text-xs text-rose-700">1〜{MAX_REPORT_ANGLERS}の整数で入力してください。</p>}
+          </div>}
           <div className="grid gap-2 sm:grid-cols-2">
             {availableMetrics.map(m=><label key={m.id} className={"flex min-h-[44px] items-center gap-2 rounded-md border px-3 py-2 text-sm "+(metricIds.includes(m.id)?"border-teal-500 bg-teal-50":"border-slate-200")}>
               <input type="checkbox" className="h-4 w-4 accent-teal-700" checked={metricIds.includes(m.id)} disabled={metricIds.includes(m.id)?metricIds.length===1:metricIds.length>=MAX_REPORT_METRICS} onChange={()=>toggleMetric(m.id)}/>
               <span className="min-w-0"><span className="block font-medium">{m.label}</span><span className="text-xs text-slate-600">{m.value} {m.unit}</span></span>
             </label>)}
+            {trip.source==="captain"&&anglerCount===null&&["1人あたり","釣り人数"].map(label=><div key={label} className="flex min-h-[44px] items-center gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-500"><input type="checkbox" disabled aria-label={label}/><span><span className="block">{label}</span><span className="text-xs">人数入力で選択可能</span></span></div>)}
           </div>
-          <p className="mt-2 text-xs text-slate-600">記録済みの項目のみ選べます。最大サイズは計測記録内の値です。</p>
+          <p className="mt-2 text-xs text-slate-600">記録済み・入力済みの項目のみ選べます。最大サイズは計測記録内の値です。</p>
         </fieldset>}
         <div><p className="text-sm font-bold">画像サイズ</p><div className="mt-2 grid grid-cols-3 gap-2">{formats.map(f=><button type="button" key={f.value} aria-pressed={format===f.value} className={option(format===f.value)} onClick={()=>setFormat(f.value)}>{f.label}</button>)}</div></div>
         {choice?.kind!=="none"&&<div><p className="text-sm font-bold">写真の表示</p><div className="mt-2 grid grid-cols-2 gap-2"><button type="button" aria-pressed={fit==="cover"} className={option(fit==="cover")} onClick={()=>setFit("cover")}>全面背景<span className="mt-1 block text-xs font-normal">写真に文字を重ねる</span></button><button type="button" aria-pressed={fit==="contain"} className={option(fit==="contain")} onClick={()=>setFit("contain")}>写真全体<span className="mt-1 block text-xs font-normal">集合写真・見切れ防止</span></button></div><p className="mt-2 text-xs text-slate-600">全面背景では画像サイズに合わせて写真がトリミングされます。</p></div>}

@@ -30,25 +30,35 @@ export function fitPhoto(sw:number, sh:number, w:number, h:number, fit:ReportFit
   const scale = fit === "contain" ? Math.min(w/sw,h/sh) : Math.max(w/sw,h/sh);
   return { x:(w-sw*scale)/2, y:(h-sh*scale)/2, width:sw*scale, height:sh*scale };
 }
-export const REPORT_METRIC_IDS = ["total","max","measured","cpue","effort"] as const;
+export const REPORT_METRIC_IDS = ["total","max","measured","perAngler","anglers"] as const;
 export type ReportMetricId = (typeof REPORT_METRIC_IDS)[number];
 export type ReportMetric = { id:ReportMetricId; label:string; value:string; unit:string; note?:string };
 export const MAX_REPORT_METRICS = 4;
-export function reportMetricOptions(t:TripInput):ReportMetric[] {
+export const MAX_REPORT_ANGLERS = 1000;
+export function reportAnglerCount(raw:string):number|null {
+  if(!/^\d+$/.test(raw.trim()))return null;
+  const n=Number(raw);
+  return Number.isSafeInteger(n)&&n>=1&&n<=MAX_REPORT_ANGLERS?n:null;
+}
+export function reportMetricOptions(t:TripInput, anglerCount:number|null=null):ReportMetric[] {
   const result:ReportMetric[] = [{id:"total",label:t.source==="captain"?"船中釣果":"本人釣果",value:String(t.count),unit:"匹"}];
   if(t.maxSizeCm!==null)result.push({id:"max",label:"この日の最大",value:String(t.maxSizeCm),unit:"cm",note:"計測記録内"});
   if(t.measuredCount!==null)result.push({id:"measured",label:"計測した魚",value:String(t.measuredCount),unit:"匹"});
-  if(t.personMinutes!==null&&t.personMinutes>0){
-    result.push({id:"cpue",label:"1人1時間あたり",value:(t.count/(t.personMinutes/60)).toFixed(2),unit:"匹"});
-    result.push({id:"effort",label:"合計実釣人時",value:(t.personMinutes/60).toFixed(1),unit:"人時"});
+  // Actual fishing participants only; aggregate effort minutes cannot reveal a headcount.
+  // Personal reports have no crew-level average.
+  if(t.source==="captain"&&anglerCount!==null&&Number.isSafeInteger(anglerCount)&&anglerCount>=1&&anglerCount<=MAX_REPORT_ANGLERS){
+    const average=t.count/anglerCount;
+    const value=average>0&&average<0.01?"<0.01":String(Number(average.toFixed(2)));
+    result.push({id:"perAngler",label:"1人あたり",value,unit:"匹",note:anglerCount+"名の平均"});
+    result.push({id:"anglers",label:"釣り人数",value:String(anglerCount),unit:"名"});
   }
   return result;
 }
 export function defaultReportMetricIds(t:TripInput):ReportMetricId[] {
   return reportMetricOptions(t).filter(m=>m.id==="total"||m.id==="max").map(m=>m.id);
 }
-export function reportDisplayMetrics(t:TripInput, template:ReportTemplate, selected:readonly ReportMetricId[]):ReportMetric[] {
-  const metrics=reportMetricOptions(t);
+export function reportDisplayMetrics(t:TripInput, template:ReportTemplate, selected:readonly ReportMetricId[], anglerCount:number|null=null):ReportMetric[] {
+  const metrics=reportMetricOptions(t,anglerCount);
   if(template==="simple")return [];
   if(template==="catch")return metrics.filter(m=>m.id==="total"||m.id==="max");
   const chosen=metrics.filter(m=>selected.includes(m.id)).slice(0,MAX_REPORT_METRICS);

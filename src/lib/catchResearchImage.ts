@@ -15,13 +15,13 @@ function loadImage(src:string):Promise<HTMLImageElement> {
     img.src=src;
   });
 }
-export async function renderTripReport(trip:TripInput, photo:Blob|null, template:ReportTemplate, format:ReportFormat, fit:ReportFit, selected:readonly ReportMetricId[]):Promise<Blob>{
+export async function renderTripReport(trip:TripInput, photo:Blob|null, template:ReportTemplate, format:ReportFormat, fit:ReportFit, selected:readonly ReportMetricId[], anglerCount:number|null=null):Promise<Blob>{
   if(!photo && template!=="data") throw new Error("代表写真を選択してください。");
   const {width:w,height:h}=REPORT_FORMATS[format], c=document.createElement("canvas");
   c.width=w;c.height=h;
   const ctx=c.getContext("2d");
   if(!ctx) throw new Error("画像を作成できません。");
-  const field=RESEARCH_FIELDS[trip.field],metrics=reportDisplayMetrics(trip,template,selected);
+  const field=RESEARCH_FIELDS[trip.field],metrics=reportDisplayMetrics(trip,template,selected,anglerCount);
   const layout=reportLayout(h,metrics.length,!!photo);
   const {top,headerBottom,logoTop,statsTop,rowHeight,photoBottom}=layout;
   const pad=62, inner=w-pad*2;
