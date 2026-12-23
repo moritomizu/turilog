@@ -42,6 +42,7 @@ type AdminUser = {
   subscriptionPlan: string;
   subscriptionStatus: string;
   adminGrantedPlans: string[];
+  catchResearchEnabled: boolean;
 };
 
 export default function AdminUsersPage() {
@@ -102,6 +103,25 @@ function AdminUsers() {
     }
   }
 
+  async function toggleCatchResearch(user: AdminUser) {
+    const enabled = !user.catchResearchEnabled;
+    if (!window.confirm(`${user.email || user.uid} のCatch Intelligence利用許可を${enabled ? "付与" : "解除"}しますか？ 契約・請求・管理者権限は変更しません。`)) return;
+    setUpdatingKey(`${user.uid}:catchIntelligence`);
+    setMessage("");
+    try {
+      const data = await request("/api/admin/users", {
+        method: "PATCH",
+        body: JSON.stringify({ userId: user.uid, feature: "catchIntelligence", enabled })
+      });
+      setUsers(current => current.map(item => item.uid === user.uid ? data.user : item));
+      setMessage(data.message);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "利用許可を更新できませんでした。");
+    } finally {
+      setUpdatingKey("");
+    }
+  }
+
   return (
     <>
       <PageHeader title="ユーザー機能付与" actionHref="/admin" actionLabel="管理TOP" />
@@ -110,7 +130,7 @@ function AdminUsers() {
           <p className="text-xs font-black text-water">ADMIN ACCESS</p>
           <h1 className="mt-1 text-2xl font-black text-ink">プラン機能の個別付与</h1>
           <p className="mt-2 text-sm font-bold leading-6 text-slate-600">
-            テスターへPremium・Organizer・Group Pro相当の機能を個別に開放します。Stripe契約や請求状態は変更されません。
+            Premium・Organizer・Group Pro相当の機能と、Catch Intelligenceの実証実験参加権限を個別に開放します。Stripe契約・請求状態・管理者権限は変更されません。
           </p>
           <form
             className="mt-4 flex gap-2"
@@ -158,6 +178,7 @@ function AdminUsers() {
                   {user.subscriptionPlan !== "free" ? (
                     <span className="rounded bg-orange-100 px-2 py-1 text-orange-700">Stripe/契約プラン有効</span>
                   ) : null}
+                  {user.catchResearchEnabled && <span className="rounded bg-teal-100 px-2 py-1 text-water">Catch Intelligence 利用許可中</span>}
                   {user.adminGrantedPlans.map((plan) => (
                     <span key={plan} className="rounded bg-teal-100 px-2 py-1 text-water">
                       {getPlanLabel(plan)} 管理者付与中
@@ -186,6 +207,16 @@ function AdminUsers() {
                     );
                   })}
                 </div>
+                <button
+                  type="button"
+                  disabled={Boolean(updatingKey)}
+                  onClick={() => void toggleCatchResearch(user)}
+                  className={`mt-3 w-full rounded border px-3 py-3 text-left transition disabled:opacity-50 ${user.catchResearchEnabled ? "border-teal-200 bg-teal-50 text-teal-800" : "border-slate-200 bg-white text-slate-700 hover:border-water"}`}
+                >
+                  <span className="block text-sm font-black">{updatingKey === `${user.uid}:catchIntelligence` ? "更新中..." : `Catch Intelligence ${user.catchResearchEnabled ? "利用許可を解除" : "利用許可を付与"}`}</span>
+                  <span className="mt-1 block text-[11px] font-bold opacity-75">実証実験・釣果データ分析（管理者権限や契約プランは変わりません）</span>
+                </button>
+                {user.subscriptionPlan === "tester" && <p className="mt-2 text-xs text-slate-600">既存のTesterプランや管理者トークンによる利用権限は別です。個別許可を解除しても、元の権限が残る場合があります。</p>}
               </article>
             );
           })}

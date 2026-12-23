@@ -6,11 +6,15 @@ const env=await initializeTestEnvironment({projectId:"demo-tsurilogue-catch-rese
 try {
   await env.withSecurityRulesDisabled(async ctx=>{
     const db=ctx.firestore();
-    for(const [uid,plan] of [["owner","tester"],["other","tester"],["normal","free"]])await setDoc(doc(db,"users",uid),{uid,subscriptionPlan:plan});
+    for(const [uid,plan] of [["owner","tester"],["other","tester"],["normal","free"],["granted","free"],["revoked","free"]])await setDoc(doc(db,"users",uid),{uid,subscriptionPlan:plan});
+    await setDoc(doc(db,"catchResearchAccess","granted"),{enabled:true});
+    await setDoc(doc(db,"catchResearchAccess","revoked"),{enabled:false});
   });
   const owner=env.authenticatedContext("owner").firestore();
   const other=env.authenticatedContext("other").firestore();
   const normal=env.authenticatedContext("normal").firestore();
+  const granted=env.authenticatedContext("granted").firestore();
+  const revoked=env.authenticatedContext("revoked").firestore();
   const admin=env.authenticatedContext("admin",{admin:true}).firestore();
   const anon=env.unauthenticatedContext().firestore();
   const id="mcl3_2025-12-12_am", path=["users","owner","catchResearchTrips",id];
@@ -18,7 +22,37 @@ try {
   await assertSucceeds(setDoc(doc(owner,...path),record));
   await assertSucceeds(getDoc(doc(owner,...path)));
   await assertSucceeds(getDocs(collection(owner,"users","owner","catchResearchTrips")));
-  for(const db of [other,normal,admin,anon])await assertFails(getDoc(doc(db,...path)));
+  for(const db of [other,normal,granted,revoked,admin,anon])await assertFails(getDoc(doc(db,...path)));
+  const grantDoc=doc(granted,"catchResearchAccess","granted");
+  await assertSucceeds(getDoc(grantDoc));
+  await assertSucceeds(getDoc(doc(normal,"catchResearchAccess","normal")));
+  await assertFails(getDoc(doc(normal,"catchResearchAccess","granted")));
+  await assertFails(getDoc(doc(admin,"catchResearchAccess","granted")));
+  await assertFails(getDoc(doc(anon,"catchResearchAccess","granted")));
+  await assertFails(getDocs(collection(granted,"catchResearchAccess")));
+  await assertFails(setDoc(doc(normal,"catchResearchAccess","normal"),{enabled:true}));
+  await assertFails(setDoc(doc(other,"catchResearchAccess","normal"),{enabled:true}));
+  await assertFails(setDoc(doc(admin,"catchResearchAccess","normal"),{enabled:true}));
+  await assertFails(updateDoc(grantDoc,{enabled:false}));
+  await assertFails(deleteDoc(grantDoc));
+  const grantedTrip=doc(granted,"users","granted","catchResearchTrips",id);
+  await assertSucceeds(setDoc(grantedTrip,record));
+  await assertSucceeds(getDoc(grantedTrip));
+  await assertSucceeds(getDocs(collection(granted,"users","granted","catchResearchTrips")));
+  await assertFails(getDoc(doc(other,"users","granted","catchResearchTrips",id)));
+  await assertFails(getDoc(doc(granted,"users","other")));
+  await assertFails(updateDoc(doc(granted,"users","granted"),{subscriptionPlan:"tester"}));
+  await assertFails(setDoc(doc(revoked,"users","revoked","catchResearchTrips",id),record));
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await updateDoc(doc(ctx.firestore(),"catchResearchAccess","granted"),{enabled:false});
+  });
+  await assertFails(getDoc(grantedTrip));
+  await assertFails(deleteDoc(grantedTrip));
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await updateDoc(doc(ctx.firestore(),"catchResearchAccess","granted"),{enabled:true});
+  });
+  await assertSucceeds(getDoc(grantedTrip));
+  await assertSucceeds(deleteDoc(grantedTrip));
   await assertFails(setDoc(doc(normal,"users","normal","catchResearchTrips",id),record));
   await assertFails(setDoc(doc(owner,"users","owner","catchResearchTrips","invalid"),record));
   await assertFails(updateDoc(doc(owner,...path),{count:5,location:"secret",revision:2,updatedAt:serverTimestamp()}));
@@ -35,7 +69,7 @@ try {
   await assertFails(setDoc(doc(owner,"users","owner","catchResearchReviews","bad"),{...review,note:"a".repeat(301)}));
   await assertSucceeds(deleteDoc(doc(owner,...reviewPath)));
   await assertSucceeds(deleteDoc(doc(owner,...path)));
-  console.log("PASS: pilot owner-only gate, tester entitlement, anonymous/other/admin cross-account deny, validation, revisions, immutable reviews, deletion.");
+  console.log("PASS: pilot owner-only gate, dedicated grant/revoke, no self-grant or admin promotion, tester entitlement, anonymous/other/admin cross-account deny, validation, revisions, immutable reviews, deletion.");
 } finally {
   await env.cleanup();
 }
