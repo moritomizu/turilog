@@ -32,3 +32,37 @@ const empty=analyzeResearch([],selection,today);assert.equal(empty.observedChang
 const sparse=analyzeResearch([old[0],current[0]],selection,today);assert.equal(sparse.canAdjust,false);
 const zero=analyzeResearch([{...base,id:tripId(base)}],selection,today);assert.equal(zero.previous.cpue,0);assert.equal(zero.current.cpue,null);
 console.log("PASS: validation, JST/leap-year & partial-month matching, separate source, CPUE, reversal, decomposition, provenance, incomplete effort and sparse/empty/zero handling");
+
+
+// Daily review: Japan day boundary, actual timestamp, safe owner/proxy handling, exact species, no duplicated ID, unknown size.
+const {researchDateFromTimestamp,normalizeResearchCatch,researchCandidatesForTrip,summarizeResearchSelection,calculatePersonMinutes,formatResearchPost}=await import("../src/lib/catchResearch.ts");
+assert.equal(researchDateFromTimestamp("2025-12-01T15:00:00Z"),"2025-12-02");
+assert.equal(researchDateFromTimestamp("2025-12-01T14:59:59Z"),"2025-12-01");
+assert.equal(researchDateFromTimestamp("2025-12-02T01:00:00"),null);
+assert.equal(researchDateFromTimestamp(undefined),null);
+assert.equal(researchDateFromTimestamp("2025-02-30T00:00:00Z"),null);
+const raw={userId:"boat",caughtAt:"2025-12-01T15:00:00Z",fishType:"真鯛",sizeCm:53,actualAnglerUserId:"boat",postedByUserId:"boat",latitude:34.5,longitude:135.1,pointName:"not for report",comment:"private"};
+const own=normalizeResearchCatch("a",raw,"boat");
+const proxy=normalizeResearchCatch("b",{...raw,isProxyPost:true,actualAnglerUserId:"guest",sizeCm:42},"boat");
+const small=normalizeResearchCatch("c",{...raw,fishType:"red sea bream",sizeCm:0},"boat");
+const otherDay=normalizeResearchCatch("d",{...raw,caughtAt:"2025-12-01T14:59:59Z"},"boat");
+const otherFish=normalizeResearchCatch("e",{...raw,fishType:"チヌ"},"boat");
+assert.equal(normalizeResearchCatch("x",raw,"someone-else"),null);
+assert.equal(normalizeResearchCatch("x",{...raw,caughtAt:undefined},"boat"),null);
+assert.equal(normalizeResearchCatch("x",{...raw,fishType:"鯛"},"boat"),null);
+assert.equal(otherFish.field,"tapiyota");assert.equal(small.sizeCm,null);
+assert.deepEqual(Object.keys(own).sort(),["id","caughtAt","date","field","sizeCm","personal"].sort());
+const sourceItems=[own,proxy,small,otherDay,otherFish,own];
+const captainChoices=researchCandidatesForTrip(sourceItems,"2025-12-02","mcl3","captain");
+assert.deepEqual(captainChoices.map(x=>x.id),["a","b","c"]);
+assert.deepEqual(researchCandidatesForTrip(sourceItems,"2025-12-02","mcl3","personal").map(x=>x.id),["a","c"]);
+assert.deepEqual(summarizeResearchSelection(captainChoices,["a","a","b","c","e"],"mcl3"),{count:3,measuredCount:2,largeCount:1,maxSizeCm:53});
+assert.deepEqual(summarizeResearchSelection(captainChoices,["c"],"mcl3"),{count:1,measuredCount:0,largeCount:0,maxSizeCm:null});
+assert.equal(calculatePersonMinutes(6,180),1080);
+assert.equal(calculatePersonMinutes(0,180),null);
+assert.equal(calculatePersonMinutes(1.5,180),null);
+assert.equal(calculatePersonMinutes(1000,1000),null);
+const post=formatResearchPost({...base,count:5,measuredCount:2,largeCount:1,maxSizeCm:53});
+assert.match(post,/船中釣果：5匹/);assert.match(post,/記録上の最大サイズ：53cm/);assert.match(post,/計測した2匹のうち/);assert.ok(!post.includes("ポイント"));
+assert.match(formatResearchPost({...base,source:"personal"}),/本人釣果：0匹/);
+console.log("PASS: daily-review date and fish matching, ownership and proxy exclusion, selection deduplication, measured sizes, effort calculator and copyable factual post.");
