@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { AppFooter } from "@/components/AppFooter";
 import { AppTabBar } from "@/components/AppTabBar";
 import { ClientIntlProvider } from "@/components/ClientIntlProvider";
-import { APP_NAME, APP_NAME_JA, APP_SEO_TITLE } from "@/lib/brand";
+import { APP_NAME, APP_NAME_JA, APP_SEO_DESCRIPTION, APP_SEO_TITLE } from "@/lib/brand";
 import { createPageMetadata, getSiteUrl } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 import "./globals.css";
@@ -48,7 +48,7 @@ export function generateMetadata(): Metadata {
       title: isEnglish ? "TSURILOGUE | Catch. Log. Share." : APP_SEO_TITLE,
       description: isEnglish
         ? "Keep your fishing memories in one place. Log catches and fishing conditions, create share-ready images, and share your catch with TSURILOGUE."
-        : "TSURILOGUE（釣りローグ）は、釣果写真、潮位、水温、天候、タックル、ポイントをかんたんに記録し、あとから振り返れる釣果記録・釣りログアプリです。",
+        : APP_SEO_DESCRIPTION,
       path: "/",
       alternateLocales: ["ja", "en"]
     })

@@ -6,6 +6,8 @@ import { useLocale } from "next-intl";
 import { useEffect, type ReactNode } from "react";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { TsuriLogLogo } from "@/components/TsuriLogLogo";
+import { FishingAppJsonLd } from "@/components/landing/FishingAppJsonLd";
+import { APP_PWA_DESCRIPTION, APP_SEO_DESCRIPTION } from "@/lib/brand";
 import { captureAcquisitionFromUrl } from "@/lib/referralTracking";
 
 const navItems = [
@@ -43,6 +45,7 @@ export function LandingPage() {
 
   return (
     <main data-landing-page="true" className="min-h-screen overflow-hidden bg-[#f6fbfb] text-slate-950">
+      <FishingAppJsonLd />
       <LandingHeader />
       <HeroSection />
       <FeatureSection />
@@ -329,7 +332,10 @@ function HeroSection() {
             <span className="block text-[#7dd3fc]">理想の1匹に近づく。</span>
           </h1>
           <p className="mt-7 max-w-2xl text-lg font-bold leading-9 text-slate-100 sm:text-xl">
-            TSURILOGUE（釣りローグ）は、釣果・ポイント・潮位・気象条件・タックルをかんたんに記録し、あとから振り返れる釣り人のための釣果記録・釣りログアプリです。
+            {APP_SEO_DESCRIPTION}
+          </p>
+          <p className="mt-3 text-sm font-bold leading-7 text-slate-100">
+            {APP_PWA_DESCRIPTION} <Link href="/ja/install" className="underline underline-offset-4">ホーム画面への追加方法</Link>
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Link href="/ja/login" className="inline-flex min-h-14 items-center justify-center rounded-full bg-[#f97316] px-7 text-base font-black text-white shadow-xl shadow-orange-500/25 transition hover:-translate-y-0.5 hover:bg-[#ea580c]">
@@ -839,6 +845,7 @@ function LandingFooter() {
         <div className="flex flex-wrap gap-5 text-sm font-black text-slate-600">
           <Link href="/ja/about" className="hover:text-[#0f766e]">TSURILOGUEとは</Link>
           <Link href="/ja/media" className="hover:text-[#0f766e]">メディア</Link>
+          <Link href="/ja/media/catch-log-app-comparison" className="hover:text-[#0f766e]">釣果ログアプリのおすすめ比較</Link>
           <Link href="/ja/features" className="hover:text-[#0f766e]">機能</Link>
           <Link href="/ja/pricing" className="hover:text-[#0f766e]">料金プラン</Link>
           <Link href="/ja/install" className="hover:text-[#0f766e]">アプリのように使う方法</Link>

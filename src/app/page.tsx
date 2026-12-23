@@ -14,6 +14,8 @@ import { canManageApprovals, canManageMembers, findParticipant } from "@/lib/tou
 import { getTournamentParticipants, getTournaments } from "@/lib/tournaments";
 import { getUserProfile } from "@/lib/userProfiles";
 import { LandingPage } from "@/components/landing/LandingPage";
+import { FishingAppJsonLd } from "@/components/landing/FishingAppJsonLd";
+import { APP_PWA_DESCRIPTION, APP_SEO_DESCRIPTION, APP_SEO_TITLE } from "@/lib/brand";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { TsuriLogLogo } from "@/components/TsuriLogLogo";
 import type { Catch, GroupCatchComment } from "@/types";
@@ -49,7 +51,7 @@ const bannerSlides = [
 ];
 
 const seoMediaLinks = [
-  { href: "/ja/media/catch-log-app-comparison", label: "釣果ログ・釣果記録アプリの選び方を詳しく見る" },
+  { href: "/ja/media/catch-log-app-comparison", label: "釣果ログアプリのおすすめ比較" },
   { href: "/ja/media/catch-sharing-app-line-sns-difference", label: "釣果共有アプリの使い方とLINE・SNSとの違いを見る" },
   { href: "/ja/media/online-fishing-tournament", label: "オンライン釣り大会の始め方を詳しく見る" },
   { href: "/ja/media/how-to-start-tsurilogue-first-post", label: "TSURILOGUEの始め方と初回投稿の流れを見る" }
@@ -116,9 +118,12 @@ export default function Home() {
           <p className="mt-4 text-sm font-black text-slate-500">釣果記録・釣果共有・釣り大会をひとつに。</p>
           <section className="mt-8 rounded-[1.5rem] border border-teal-100 bg-white p-6 text-left shadow-soft">
             <p className="text-xs font-black uppercase tracking-[0.2em] text-water">Personal Fishing Log</p>
-            <h1 className="mt-3 text-2xl font-black leading-tight text-ink sm:text-4xl">TSURILOGUE（釣りローグ）｜釣果記録・釣果共有・釣り大会アプリ</h1>
+            <h1 className="mt-3 text-2xl font-black leading-tight text-ink sm:text-4xl">{APP_SEO_TITLE}</h1>
             <p className="mt-4 text-sm font-bold leading-7 text-slate-600">
-              TSURILOGUEは、釣果写真、魚種、サイズ、潮位、天候、タックル、ポイントを記録し、次の釣行に活かせる釣果記録・釣りログアプリです。個人の記録から、仲間との釣果共有、オンライン釣り大会まで広げられます。
+              {APP_SEO_DESCRIPTION}
+            </p>
+            <p className="mt-3 text-sm font-bold leading-7 text-slate-600">
+              {APP_PWA_DESCRIPTION} <Link href="/ja/install" className="text-water underline underline-offset-4">ホーム画面への追加方法</Link>
             </p>
             <nav className="mt-5 flex flex-wrap gap-2 text-sm font-black" aria-label="主要ページ">
               <Link href="/ja/about" className="rounded-full bg-foam px-3 py-2 text-water">TSURILOGUEとは</Link>
@@ -173,7 +178,7 @@ export default function Home() {
                 </div>
               </dl>
             </section>
-            <SeoJsonLd />
+            <FishingAppJsonLd />
           </section>
         </div>
       </main>
@@ -332,26 +337,6 @@ function SeoMiniCard({ title, text }: { title: string; text: string }) {
       <p className="mt-1 text-xs font-bold leading-5 text-slate-600">{text}</p>
     </article>
   );
-}
-
-function SeoJsonLd() {
-  const data = {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "@id": "https://www.tsurilogue.com/ja",
-    url: "https://www.tsurilogue.com/ja",
-    name: "TSURILOGUE（釣りローグ）",
-    applicationCategory: "LifestyleApplication",
-    operatingSystem: "Web",
-    description: "釣果写真、魚種、サイズ、潮位、天候、タックル、ポイントを記録し、釣果共有やオンライン釣り大会にも使える釣果記録アプリです。",
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "JPY"
-    }
-  };
-
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
 }
 
 async function loadApprovalSummary(userId: string) {
