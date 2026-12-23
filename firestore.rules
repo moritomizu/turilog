@@ -274,6 +274,78 @@ service cloud.firestore {
       allow update, delete: if isAppAdmin();
     }
 
+    // Catch Intelligence pilot. Owner-only and existing admin/tester entitlement.
+    // No public read, no cross-account admin read, no coordinates or customer PII fields.
+    function canUseCatchResearch(userId) {
+      return isSelf(userId) && (request.auth.token.get("admin", false) == true
+        || (exists(/databases/$(database)/documents/users/$(userId))
+          && userDoc(userId).data.get("subscriptionPlan", "") == "tester"));
+    }
+
+    function pilotInt(value, min, max) {
+      return value is int && value >= min && value <= max;
+    }
+
+    function validResearchTrip(data, tripId) {
+      let fields = [
+        "field", "date", "slot", "source", "count", "personMinutes", "measuredCount", "largeCount",
+        "maxSizeCm", "risingCount", "risingMinutes", "fallingCount", "fallingMinutes",
+        "version", "revision", "createdAt", "updatedAt"
+      ];
+      let threshold = data.field == "mcl3" ? 50 : 45;
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.field in ["mcl3", "tapiyota"]
+        && data.date is string && data.date.matches("^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")
+        && data.slot in ["am", "pm", "full", "other"]
+        && tripId == data.field + "_" + data.date + "_" + data.slot
+        && data.source in ["captain", "personal"]
+        && data.version == "catch-research-v1"
+        && pilotInt(data.revision, 1, 1000000)
+        && pilotInt(data.count, 0, 10000)
+        && (data.personMinutes == null || pilotInt(data.personMinutes, 1, 144000))
+        && ((data.measuredCount == null && data.largeCount == null)
+          || (pilotInt(data.measuredCount, 0, data.count) && pilotInt(data.largeCount, 0, data.measuredCount)))
+        && (data.maxSizeCm == null || (data.maxSizeCm is number && data.maxSizeCm > 0 && data.maxSizeCm <= 500
+          && data.count > 0 && data.measuredCount != 0
+          && (data.largeCount == null || (data.largeCount > 0 && data.maxSizeCm >= threshold)
+            || (data.largeCount == 0 && data.maxSizeCm < threshold))))
+        && ((data.risingCount == null && data.risingMinutes == null && data.fallingCount == null && data.fallingMinutes == null)
+          || (pilotInt(data.risingCount, 0, data.count) && pilotInt(data.fallingCount, 0, data.count)
+            && pilotInt(data.risingMinutes, 0, 144000) && pilotInt(data.fallingMinutes, 0, 144000)
+            && data.personMinutes != null && data.risingCount + data.fallingCount == data.count
+            && data.risingMinutes + data.fallingMinutes == data.personMinutes
+            && (data.risingMinutes > 0 || data.risingCount == 0)
+            && (data.fallingMinutes > 0 || data.fallingCount == 0)))
+        && data.createdAt is timestamp && data.updatedAt == request.time;
+    }
+
+    match /users/{userId}/catchResearchTrips/{tripId} {
+      allow read: if canUseCatchResearch(userId);
+      allow create: if canUseCatchResearch(userId)
+        && validResearchTrip(request.resource.data, tripId)
+        && request.resource.data.revision == 1 && request.resource.data.createdAt == request.time;
+      allow update: if canUseCatchResearch(userId)
+        && validResearchTrip(request.resource.data, tripId)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if canUseCatchResearch(userId);
+    }
+
+    match /users/{userId}/catchResearchReviews/{reviewId} {
+      allow read, delete: if canUseCatchResearch(userId);
+      allow create: if canUseCatchResearch(userId)
+        && request.resource.data.keys().hasAll(["version","findingKey","findingText","rating","note","evidence","createdAt"])
+        && request.resource.data.keys().hasOnly(["version","findingKey","findingText","rating","note","evidence","createdAt"])
+        && request.resource.data.version == "catch-research-v1"
+        && request.resource.data.findingKey in ["composition-reversal","composition-adjusted","effort-coverage","baseline-needed","size-coverage"]
+        && request.resource.data.findingText is string && request.resource.data.findingText.size() <= 500
+        && request.resource.data.rating in ["known","new","verify","incorrect"]
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.evidence is string && request.resource.data.evidence.size() <= 30000
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

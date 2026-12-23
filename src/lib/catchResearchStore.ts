@@ -1,0 +1,75 @@
+"use client";
+import { addDoc, collection, doc, getDocs, runTransaction, serverTimestamp, deleteDoc } from "firebase/firestore";
+import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
+import { RESEARCH_VERSION, REVIEW_RATINGS, tripId, validateTrip, type ResearchTrip, type TripInput, type ResearchAnalysis, type ReviewRating } from "@/lib/catchResearch";
+
+export type StoredTrip = ResearchTrip & { revision: number };
+export type StoredReview = { id: string; version: string; rating: ReviewRating; findingKey: string; findingText: string; evidence: string; note: string; createdAt: string | null };
+function assertSelf(uid: string) {
+  if (getFirebaseAuth().currentUser?.uid !== uid) throw new Error("再ログインしてください。");
+}
+function tripsRef(uid:string) {
+  assertSelf(uid);
+  return collection(getFirebaseDb(),"users",uid,"catchResearchTrips");
+}
+function reviewsRef(uid:string) {
+  assertSelf(uid);
+  return collection(getFirebaseDb(),"users",uid,"catchResearchReviews");
+}
+export async function loadResearchTrips(uid:string):Promise<StoredTrip[]> {
+  const result=await getDocs(tripsRef(uid));
+  return result.docs.map(d=>{
+    const x=d.data();
+    const t:TripInput={
+      field:x.field,date:x.date,slot:x.slot,source:x.source,count:x.count,personMinutes:x.personMinutes,
+      measuredCount:x.measuredCount,largeCount:x.largeCount,maxSizeCm:x.maxSizeCm,
+      risingCount:x.risingCount,risingMinutes:x.risingMinutes,fallingCount:x.fallingCount,fallingMinutes:x.fallingMinutes
+    };
+    if(validateTrip(t)||tripId(t)!==d.id||!Number.isSafeInteger(x.revision)||x.revision<1) throw new Error("保存済みデータに不整合があります。分析を停止しました。");
+    return {...t,id:d.id,revision:x.revision};
+  }).sort((a,b)=>b.date.localeCompare(a.date)||a.field.localeCompare(b.field)||a.slot.localeCompare(b.slot));
+}
+export async function saveResearchTrip(uid:string,input:TripInput,expectedRevision:number|null) {
+  const err=validateTrip(input);
+  if(err) throw new Error(err);
+  const id=tripId(input),ref=doc(tripsRef(uid),id);
+  await runTransaction(getFirebaseDb(),async tx=>{
+    const previous=await tx.get(ref);
+    if(expectedRevision===null) {
+      if(previous.exists()) throw new Error("同じフィールド・日付・便が登録済みです。記録一覧から編集してください。");
+      tx.set(ref,{...input,version:RESEARCH_VERSION,revision:1,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    } else {
+      if(!previous.exists()||previous.data().revision!==expectedRevision) throw new Error("記録が変更されています。再読み込みしてから編集してください。");
+      tx.update(ref,{...input,revision:expectedRevision+1,updatedAt:serverTimestamp()});
+    }
+  });
+  return id;
+}
+export async function removeResearchTrip(uid:string,t:StoredTrip) {
+  const ref=doc(tripsRef(uid),t.id);
+  await runTransaction(getFirebaseDb(),async tx=>{
+    const previous=await tx.get(ref);
+    if(!previous.exists()||previous.data().revision!==t.revision) throw new Error("記録が変更されています。再読み込みしてください。");
+    tx.delete(ref);
+  });
+}
+export async function loadResearchReviews(uid:string):Promise<StoredReview[]> {
+  const result=await getDocs(reviewsRef(uid));
+  return result.docs.map(d=>{
+    const x=d.data();
+    return {id:d.id,version:String(x.version??""),rating:x.rating as ReviewRating,
+      findingKey:String(x.findingKey??""),findingText:String(x.findingText??""),evidence:String(x.evidence??""),
+      note:String(x.note??""),createdAt:x.createdAt?.toDate?.().toISOString?.()??null};
+  }).sort((a,b)=>(b.createdAt??"").localeCompare(a.createdAt??""));
+}
+export async function saveResearchReview(uid:string,analysis:ResearchAnalysis,findingKey:string,rating:ReviewRating,note:string) {
+  const finding=analysis.findings.find(f=>f.key===findingKey);
+  if(!finding||!REVIEW_RATINGS.includes(rating)||note.length>300) throw new Error("評価する分析結果と評価を選択してください。");
+  // IDs consist only of field/date/slot, no precise location, photo or angler identifiers.
+  const evidence=JSON.stringify(analysis);
+  if(evidence.length>30000) throw new Error("分析対象が多すぎます。対象期間を狭めてください。");
+  await addDoc(reviewsRef(uid),{version:RESEARCH_VERSION,findingKey,findingText:finding.text,rating,note,evidence,createdAt:serverTimestamp()});
+}
+export async function removeResearchReview(uid:string,id:string) {
+  await deleteDoc(doc(reviewsRef(uid),id));
+}
