@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
-import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
-import { doc, getDocFromServer } from "firebase/firestore";
-import { getUserProfile } from "@/lib/userProfiles";
+import { getFirebaseAuth } from "@/lib/firebase";
 import {
   RESEARCH_FIELDS, RESEARCH_SLOTS, SLOT_LABELS, REVIEW_RATINGS, REVIEW_LABELS,
-  analyzeResearch, jstDate, validateTrip, type TripInput, type ResearchField, type ResearchSlot, type ReviewRating
+  analyzeResearch, jstDate, validDate, validateTrip, tripId, researchCandidatesForTrip, summarizeResearchSelection,
+  calculatePersonMinutes, formatResearchPost, type ResearchCatchCandidate, type TripInput, type ResearchField, type ResearchSlot, type ReviewRating
 } from "@/lib/catchResearch";
-import { loadResearchTrips, loadResearchReviews, saveResearchTrip, saveResearchReview, removeResearchTrip, removeResearchReview, type StoredTrip, type StoredReview } from "@/lib/catchResearchStore";
+import { hasCatchResearchAccess, loadResearchCatchCandidates, loadResearchTrips, loadResearchReviews, saveResearchTrip, saveResearchReview, removeResearchTrip, removeResearchReview, type StoredTrip, type StoredReview } from "@/lib/catchResearchStore";
 
 const inputClass="w-full rounded border border-teal-100 bg-white px-3 py-2 text-ink";
 const cardClass="rounded-xl border border-teal-100 bg-white p-4 shadow-soft sm:p-6";
@@ -23,8 +23,8 @@ const errText=(e:unknown)=>e instanceof Error?e.message:"処理に失敗しま�
 
 type NumKey="count"|"personMinutes"|"measuredCount"|"largeCount"|"maxSizeCm"|"risingCount"|"risingMinutes"|"fallingCount"|"fallingMinutes";
 type Draft=Omit<TripInput,NumKey>&Record<NumKey,string>;
-const initial=(field:ResearchField="mcl3"):Draft=>({
-  field,date:jstDate(),slot:"am",source:"captain",count:"",personMinutes:"",measuredCount:"",largeCount:"",maxSizeCm:"",
+const initial=(field:ResearchField="mcl3",date=jstDate()):Draft=>({
+  field,date,slot:"am",source:"captain",count:"",personMinutes:"",measuredCount:"",largeCount:"",maxSizeCm:"",
   risingCount:"",risingMinutes:"",fallingCount:"",fallingMinutes:""
 });
 function toDraft(t:StoredTrip):Draft {
@@ -41,31 +41,37 @@ function toInput(d:Draft):TripInput {
 }
 
 export default function CatchIntelligencePage() {
-  return <><PageHeader title="Catch Intelligence"/><AuthGate>{user=><PilotGate key={user.uid} userId={user.uid}/>}</AuthGate></>;
+  return <><PageHeader title="Catch Intelligence" actionHref="/catches" actionLabel="釣果一覧"/><Suspense fallback={<main className="mx-auto max-w-xl p-4">振り返りページを読み込み中です。</main>}><PilotEntry/></Suspense></>;
 }
-function PilotGate({userId}:{userId:string}) {
+function PilotEntry(){
+  const search=useSearchParams();
+  const date=search.get("date")??"";
+  const initialDate=validDate(date)&&date<=jstDate()?date:jstDate();
+  return <AuthGate>{user=><PilotGate key={user.uid+":"+initialDate} userId={user.uid} initialDate={initialDate}/>}</AuthGate>;
+}
+function PilotGate({userId,initialDate}:{userId:string;initialDate:string}) {
   const [allowed,setAllowed]=useState<boolean|null>(null);
   const [error,setError]=useState("");
   useEffect(()=>{
     let active=true;
-    Promise.all([getUserProfile(userId),getFirebaseAuth().currentUser?.getIdTokenResult()])
-      .then(async ([profile,token])=>{
-        if(profile?.subscriptionPlan==="tester"||token?.claims.admin===true) return true;
-        const grant=await getDocFromServer(doc(getFirebaseDb(),"catchResearchAccess",userId));
-        return grant.exists()&&grant.data().enabled===true;
-      })
+    hasCatchResearchAccess(userId)
       .then(value=>{if(active)setAllowed(value);})
       .catch(e=>{if(active){setError(errText(e));setAllowed(false);}});
     return ()=>{active=false;};
   },[userId]);
   if(allowed===null)return <main className="mx-auto max-w-xl p-4">実証実験の利用権限を確認しています。</main>;
   if(!allowed)return <main className="mx-auto max-w-xl p-4"><section className={cardClass}><h1 className="text-xl font-bold">実証実験は参加者限定です</h1><p className="mt-3 text-sm">MCL3・TaPiYoTaの実証実験は利用許可を受けたアカウント向けです。管理者にCatch Intelligenceの利用許可を依頼し、付与後にページを再読み込みしてください。</p>{error&&<p className="mt-2 text-sm text-rose-700">{error}</p>}</section></main>;
-  return <Pilot userId={userId}/>;
+  return <Pilot userId={userId} initialDate={initialDate}/>;
 }
-function Pilot({userId}:{userId:string}) {
+function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
   const [trips,setTrips]=useState<StoredTrip[]>([]);
   const [reviews,setReviews]=useState<StoredReview[]>([]);
-  const [draft,setDraft]=useState<Draft>(()=>initial());
+  const [draft,setDraft]=useState<Draft>(()=>initial("mcl3",initialDate));
+  const [candidates,setCandidates]=useState<ResearchCatchCandidate[]>([]);
+  const [catchError,setCatchError]=useState("");
+  const [catchLoading,setCatchLoading]=useState(true);
+  const [catchReload,setCatchReload]=useState(0);
+  const [reportId,setReportId]=useState("");
   const [editing,setEditing]=useState<StoredTrip|null>(null);
   const [consent,setConsent]=useState(false);
   const [ready,setReady]=useState(false);
@@ -75,11 +81,20 @@ function Pilot({userId}:{userId:string}) {
   const [field,setField]=useState<ResearchField>("mcl3");
   const [source,setSource]=useState<TripInput["source"]>("captain");
   const [slot,setSlot]=useState<ResearchSlot|"all">("all");
-  const [month,setMonth]=useState(jstDate().slice(0,7));
+  const [month,setMonth]=useState(initialDate.slice(0,7));
   const [findingKey,setFindingKey]=useState("");
   const [rating,setRating]=useState<ReviewRating>("verify");
   const [note,setNote]=useState("");
   const [tideOpen,setTideOpen]=useState(false);
+  const matching=useMemo(()=>researchCandidatesForTrip(candidates,draft.date,draft.field,draft.source),[candidates,draft.date,draft.field,draft.source]);
+  const existing=trips.find(t=>t.id===tripId(draft));
+  const reportTrip=trips.find(t=>t.id===reportId);
+  useEffect(()=>{
+    let active=true;
+    setCatchLoading(true);setCatchError("");setCandidates([]);
+    loadResearchCatchCandidates(userId).then(items=>{if(active)setCandidates(items);}).catch(e=>{if(active)setCatchError(errText(e));}).finally(()=>{if(active)setCatchLoading(false);});
+    return ()=>{active=false;};
+  },[userId,catchReload]);
   const analysis=useMemo(()=>analyzeResearch(trips,{field,source,slot,month}),[trips,field,source,slot,month]);
   const analysisFingerprint=useMemo(()=>JSON.stringify(analysis),[analysis]);
   // A review is always attached to the visible, exact analysis snapshot.
@@ -96,8 +111,19 @@ function Pilot({userId}:{userId:string}) {
     }).catch(e=>{if(active)setError("実証実験の保存領域に接続できません。Firestoreの公開設定と利用権限を確認してください。 "+errText(e));});
     return ()=>{active=false;};
   },[userId]);
-  function set<K extends keyof Draft>(key:K,value:Draft[K]) {setDraft(d=>({...d,[key]:value}));}
-  function reset(){setEditing(null);setDraft(initial(draft.field));setConsent(false);setTideOpen(false);}
+  function set<K extends keyof Draft>(key:K,value:Draft[K]) {setDraft(d=>({...d,[key]:value}));setConsent(false);}
+  function changeContext<K extends "field"|"date"|"slot"|"source">(key:K,value:Draft[K]) {
+    if(draft[key]===value)return;
+    if([draft.count,draft.personMinutes,draft.measuredCount,draft.largeCount,draft.maxSizeCm,draft.risingCount,draft.risingMinutes,draft.fallingCount,draft.fallingMinutes].some(v=>v!=="")
+      && !window.confirm("釣行の条件を変更すると、誤った便・集計対象への転記を防ぐため入力済みの数値をクリアします。変更しますか？"))return;
+    setDraft(d=>({...initial(d.field,d.date),slot:d.slot,source:d.source,[key]:value}));setConsent(false);setTideOpen(false);
+  }
+  function reset(){setEditing(null);setDraft(d=>({...initial(d.field,d.date),slot:d.slot,source:d.source}));setConsent(false);setTideOpen(false);}
+  function applyCatchSelection(summary:ReturnType<typeof summarizeResearchSelection>,includeCount:boolean){
+    setDraft(d=>({...d,measuredCount:String(summary.measuredCount),largeCount:String(summary.largeCount),maxSizeCm:summary.maxSizeCm===null?"":String(summary.maxSizeCm),
+      ...(includeCount?{count:String(summary.count),risingCount:"",risingMinutes:"",fallingCount:"",fallingMinutes:""}:{})}));
+    setConsent(false);setError("");setMessage(includeCount?"選択した釣果の匹数・サイズを下書きに反映しました。船中・本人の実数を確認して保存してください。":"計測サイズを下書きに反映しました。総釣果数は実数を入力してください。");
+  }
   async function perform(fn:()=>Promise<void>) {
     if(busy)return;
     setBusy(true);setError("");setMessage("");
@@ -105,12 +131,13 @@ function Pilot({userId}:{userId:string}) {
   }
   function save(e:FormEvent) {
     e.preventDefault();
-    if(!ready||!consent)return;
+    if(!ready||!consent||(!editing&&existing))return;
     const input=toInput(draft),err=validateTrip(input);
     if(err){setError(err);return;}
     void perform(async()=>{
-      await saveResearchTrip(userId,input,editing?.revision??null);
-      reset();setMessage("釣行を保存しました。");
+      const id=await saveResearchTrip(userId,input,editing?.revision??null);
+      reset();setMessage("釣行を保存しました。下の投稿文を確認・コピーできます。");setReportId(id);
+      setField(input.field);setSource(input.source);setMonth(input.date.slice(0,7));
       try{await reload();}catch(e){setReady(false);setError("保存済みですが再読み込みに失敗しました。重複入力せず再読み込みしてください。 "+errText(e));}
     });
   }
@@ -139,9 +166,10 @@ function Pilot({userId}:{userId:string}) {
   return <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
     <section className="rounded-xl bg-ink p-5 text-white sm:p-7">
       <p className="text-xs font-bold tracking-widest text-teal-200">TSURILOGUE / CATCH INTELLIGENCE</p>
-      <h1 className="mt-2 text-2xl font-black sm:text-3xl">釣果データ実証実験</h1>
-      <p className="mt-3 text-sm leading-relaxed text-teal-50">MCL3・TaPiYoTaの実釣記録から、過去と比較できるデータを蓄積します。記録・分析・船長の評価は本人アカウント内に保存され、一般公開されません。</p>
-      <p className="mt-3 text-xs text-teal-100">初期実証版：統計の計算・評価保存。AI API・既存釣果ログの自動取込・SNSへの一般公開は未接続です。</p>
+      <h1 className="mt-2 text-2xl font-black sm:text-3xl">釣行の振り返り</h1>
+      <p className="mt-3 text-sm leading-relaxed text-teal-50">記録した釣果から、その日の実釣記録を作成し、SNS投稿文と分析に活用できます。</p>
+      <div className="mt-4 flex flex-wrap gap-2"><a href="#research-trip" className="rounded bg-white px-4 py-3 text-sm font-bold text-ink">実釣記録を作成 ↓</a><a href="#research-history" className="rounded border border-teal-200 px-4 py-3 text-sm font-bold text-white">保存した記録・投稿文</a></div>
+      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.2：釣果の入力補助・記録・統計分析。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
     </section>
     <div aria-live="polite" className="space-y-2">
       {!ready&&!error&&<p className="text-sm">保存済みの記録を読み込み中です。</p>}
@@ -149,19 +177,25 @@ function Pilot({userId}:{userId:string}) {
       {message&&<p className="rounded bg-teal-50 p-3 text-sm text-water">{message}</p>}
       <div className="flex flex-wrap gap-2"><button className={secondaryClass} disabled={busy} onClick={()=>void perform(reload)}>再読み込み</button><button className={secondaryClass} disabled={!ready||busy} onClick={download}>自分の記録・評価をJSON出力</button></div>
     </div>
+    {reportTrip&&<ResearchPostCard key={reportTrip.id+":"+reportTrip.revision} trip={reportTrip} onClose={()=>setReportId("")}/>}
     <div className="grid gap-5 lg:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.15fr)]">
       <section className={cardClass} id="research-trip">
         <h2 className="text-xl font-black">{editing?"釣行記録を訂正":"実釣記録を追加"}</h2>
-        <p className="mt-2 text-sm text-slate-600">船中総数と本人分は別の母集団として扱います。釣果0匹でも登録でき、未記録は空欄のまま保存できます。</p>
+        <p className="mt-2 text-sm text-slate-600">日付・便・集計対象を選び、釣果ログから入力を補助します。釣果0匹や船中総数の手入力もできます。</p>
         <form onSubmit={save} className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-medium">フィールド<select className={inputClass+" mt-1"} value={draft.field} disabled={!!editing} onChange={e=>set("field",e.target.value as ResearchField)}>{Object.entries(RESEARCH_FIELDS).map(([k,v])=><option key={k} value={k}>{v.label} / {v.fish}</option>)}</select></label>
-            <label className="text-sm font-medium">集計対象<select className={inputClass+" mt-1"} value={draft.source} onChange={e=>set("source",e.target.value as TripInput["source"])}>{Object.entries(sourceText).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-            <label className="text-sm font-medium">釣行日（日本時間）<input className={inputClass+" mt-1"} required type="date" min="2000-01-01" max={jstDate()} disabled={!!editing} value={draft.date} onChange={e=>set("date",e.target.value)}/></label>
-            <label className="text-sm font-medium">便<select className={inputClass+" mt-1"} value={draft.slot} disabled={!!editing} onChange={e=>set("slot",e.target.value as ResearchSlot)}>{RESEARCH_SLOTS.map(x=><option key={x} value={x}>{SLOT_LABELS[x]}</option>)}</select></label>
-            {numberInput("count","釣果数（匹）",{max:10000,required:true})}{numberInput("personMinutes","実釣人分（合計・任意）",{max:144000})}
+            <label className="text-sm font-medium">フィールド<select className={inputClass+" mt-1"} value={draft.field} disabled={!!editing} onChange={e=>changeContext("field",e.target.value as ResearchField)}>{Object.entries(RESEARCH_FIELDS).map(([k,v])=><option key={k} value={k}>{v.label} / {v.fish}</option>)}</select></label>
+            <label className="text-sm font-medium">集計対象<select className={inputClass+" mt-1"} value={draft.source} onChange={e=>changeContext("source",e.target.value as TripInput["source"])}>{Object.entries(sourceText).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+            <label className="text-sm font-medium">釣行日（日本時間）<input className={inputClass+" mt-1"} required type="date" min="2000-01-01" max={jstDate()} disabled={!!editing} value={draft.date} onChange={e=>changeContext("date",e.target.value)}/></label>
+            <label className="text-sm font-medium">便<select className={inputClass+" mt-1"} value={draft.slot} disabled={!!editing} onChange={e=>changeContext("slot",e.target.value as ResearchSlot)}>{RESEARCH_SLOTS.map(x=><option key={x} value={x}>{SLOT_LABELS[x]}</option>)}</select></label>
           </div>
-          <p className="text-xs text-slate-600">実釣人分＝各人が実際に釣った分数の合計。6名が各3時間釣った場合は1080人分。移動・休憩を除き、釣果0匹の実釣時間も含めます。</p>
+          {!editing&&existing&&<div className="rounded border border-teal-200 bg-foam p-3 text-sm"><p className="font-bold">この日付・便は記録済みです（{sourceText[existing.source]}）。</p><button className="mt-2 text-sm font-bold text-water underline" type="button" onClick={()=>edit(existing)}>保存済みの記録を編集する</button></div>}
+          <ResearchCatchPicker key={draft.field+":"+draft.date+":"+draft.slot+":"+draft.source+":"+catchReload+":"+Number(!!editing)} items={matching} loading={catchLoading} error={catchError} field={draft.field} source={draft.source} disabled={busy||(!editing&&!!existing)} onReload={()=>setCatchReload(x=>x+1)} onApply={applyCatchSelection}/>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {numberInput("count",draft.source==="captain"?"船中総釣果（匹）":"本人の総釣果（匹）",{max:10000,required:true})}{numberInput("personMinutes","実釣人分（合計・任意）",{max:144000})}
+          </div>
+          <PersonMinutesHelper key={draft.source+":"+draft.date+":"+draft.slot} source={draft.source} onApply={value=>set("personMinutes",String(value))}/>
+          <p className="text-xs text-slate-600">実釣人分＝各人が実際に釣った分数の合計。移動・休憩を除き、釣果0匹の実釣時間も含めます。時間が不明なら空欄のままで構いません。</p>
           <div className="border-t border-teal-100 pt-3"><h3 className="font-bold">サイズ記録</h3><div className="mt-2 grid gap-3 sm:grid-cols-2">
             {numberInput("measuredCount","計測済みの匹数",{max:10000})}
             {numberInput("largeCount",RESEARCH_FIELDS[draft.field].largeCm+"cm以上の匹数",{max:10000})}
@@ -171,7 +205,7 @@ function Pilot({userId}:{userId:string}) {
             {tideOpen&&<><div className="mt-3 grid gap-3 sm:grid-cols-2">{numberInput("risingCount","上げ潮の釣果数",{max:10000})}{numberInput("risingMinutes","上げ潮の実釣人分",{max:144000})}{numberInput("fallingCount","下げ潮の釣果数",{max:10000})}{numberInput("fallingMinutes","下げ潮の実釣人分",{max:144000})}</div><p className="mt-2 text-xs text-slate-600">潮位の上げ・下げの分類。合計を総数・実釣人分と一致させます。不明区間があれば全て空欄にし、無理に推測しないでください。</p><button type="button" className="mt-2 text-sm text-water underline" onClick={()=>setDraft(d=>({...d,risingCount:"",risingMinutes:"",fallingCount:"",fallingMinutes:""}))}>潮位別内訳を空欄にする</button></>}
           </div>
           <label className="flex items-start gap-2 rounded bg-foam p-3 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>実際の記録であり、自分が登録する権限を持っています。分析・評価の改善実験に使用することを確認しました。</span></label>
-          <div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={!ready||busy||!consent} type="submit">{editing?"訂正を保存":"釣行記録を保存"}</button>{editing&&<button type="button" className={secondaryClass} onClick={reset}>編集を取り消す</button>}</div>
+          <div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={!ready||busy||!consent||(!editing&&!!existing)} type="submit">{editing?"訂正を保存":"釣行記録を保存"}</button>{editing&&<button type="button" className={secondaryClass} onClick={reset}>編集を取り消す</button>}</div>
         </form>
       </section>
       <section className={cardClass}>
@@ -215,10 +249,10 @@ function Pilot({userId}:{userId:string}) {
         </>:<p className="mt-4 rounded bg-foam p-3 text-sm text-slate-600">{ready?"対象月を確認してください。":"保存領域に接続してから比較を開始します。"}</p>}
       </section>
     </div>
-    <section className={cardClass}>
+    <section className={cardClass} id="research-history">
       <h2 className="text-xl font-black">釣行記録（{trips.length}件）</h2>
       {!trips.length&&<p className="mt-2 text-sm text-slate-600">記録がありません。実釣済みの釣行を追加してください。</p>}
-      <div className="mt-3 divide-y divide-teal-100">{trips.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{RESEARCH_FIELDS[t.field].label}・{t.date}・{SLOT_LABELS[t.slot]}</p><p className="text-sm text-slate-600">{sourceText[t.source]}：{t.count}匹 · 実釣人分 {t.personMinutes??"未記録"} · 計測 {t.measuredCount??"未記録"}</p></div><div className="flex gap-2"><button className={secondaryClass} disabled={busy||!ready} onClick={()=>edit(t)}>編集</button><button className="rounded border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-40" disabled={busy||!ready} onClick={()=>remove(t)}>削除</button></div></div>)}</div>
+      <div className="mt-3 divide-y divide-teal-100">{trips.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-bold">{RESEARCH_FIELDS[t.field].label}・{t.date}・{SLOT_LABELS[t.slot]}</p><p className="text-sm text-slate-600">{sourceText[t.source]}：{t.count}匹 · 実釣人分 {t.personMinutes??"未記録"} · 計測 {t.measuredCount??"未記録"}</p></div><div className="flex gap-2"><button className={secondaryClass} disabled={busy||!ready} onClick={()=>edit(t)}>編集</button><button type="button" className={secondaryClass} disabled={busy||!ready} onClick={()=>{setReportId(t.id);document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});}}>投稿文</button><button className="rounded border border-rose-200 px-3 py-2 text-sm text-rose-700 disabled:opacity-40" disabled={busy||!ready} onClick={()=>remove(t)}>削除</button></div></div>)}</div>
     </section>
     <section className={cardClass}>
       <h2 className="text-xl font-black">分析評価ログ（{reviews.length}件）</h2>
@@ -226,4 +260,51 @@ function Pilot({userId}:{userId:string}) {
       <div className="mt-3 divide-y divide-teal-100">{reviews.map(r=><div key={r.id} className="space-y-2 py-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold">{REVIEW_LABELS[r.rating]??r.rating} <span className="text-xs font-normal text-slate-600">{r.createdAt?.slice(0,10)??""}</span></p><button className="text-sm text-rose-700 underline disabled:opacity-40" disabled={busy||!ready} onClick={()=>{if(window.confirm("この評価を削除しますか？"))void perform(async()=>{await removeResearchReview(userId,r.id);setMessage("評価を削除しました。");try{await reload();}catch(e){setReady(false);setError("削除済みですが再読み込みに失敗しました。 "+errText(e));}});}}>削除</button></div><p className="text-sm">{r.findingText}</p>{r.note&&<p className="text-xs text-slate-700">{r.note}</p>}</div>)}</div>
     </section>
   </main>;
+}
+
+
+function ResearchCatchPicker({items,loading,error,field,source,disabled,onReload,onApply}:{
+  items:ResearchCatchCandidate[];loading:boolean;error:string;field:ResearchField;source:TripInput["source"];disabled:boolean;
+  onReload:()=>void;onApply:(summary:ReturnType<typeof summarizeResearchSelection>,includeCount:boolean)=>void;
+}){
+  const [ids,setIds]=useState<string[]>([]);
+  const [allRecorded,setAllRecorded]=useState(false);
+  const summary=useMemo(()=>summarizeResearchSelection(items,ids,field),[items,ids,field]);
+  const allSelected=items.length>0&&summary.count===items.length;
+  function toggle(id:string){setIds(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);setAllRecorded(false);}
+  const canApply=!disabled&&!loading&&!error&&summary.count>0;
+  return <section className="rounded-lg border border-teal-200 bg-foam p-3 space-y-3">
+    <div className="flex items-start justify-between gap-2"><div><h3 className="font-black text-ink">釣果ログから入力</h3><p className="mt-1 text-xs text-slate-600">選んだ日付の{RESEARCH_FIELDS[field].fish}を表示。便・ポイントは自動判定しません。</p></div><button type="button" disabled={loading||disabled} className="text-xs font-bold text-water underline disabled:opacity-40" onClick={onReload}>再取得</button></div>
+    {loading?<p className="text-sm text-slate-600">釣果を読み込み中です。</p>:error?<p className="text-sm text-rose-700">釣果を取得できません。手入力でも保存できます。</p>:!items.length?<p className="text-sm text-slate-600">この条件に一致する釣果ログがありません。実数を下で入力してください。</p>:<>
+      <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{items.length}件の候補</p><button type="button" disabled={disabled} className="rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water" onClick={()=>{setIds(allSelected?[]:items.map(item=>item.id));setAllRecorded(false);}}>{allSelected?"全選択を解除":"すべて選択"}</button></div>
+      <div className="max-h-52 overflow-y-auto rounded border border-teal-100 bg-white divide-y divide-teal-50">{items.map(item=><label className="flex items-center gap-3 p-3 text-sm" key={item.id}><input type="checkbox" disabled={disabled} checked={ids.includes(item.id)} onChange={()=>toggle(item.id)} className="h-4 w-4"/><span className="flex-1"><span className="font-bold">{item.sizeCm!==null?item.sizeCm+"cm":"サイズ未記録"}</span><span className="ml-2 text-xs text-slate-600">{new Intl.DateTimeFormat("ja-JP",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Tokyo",hourCycle:"h23"}).format(new Date(item.caughtAt))}</span></span>{source==="captain"&&<span className="text-xs text-slate-500">{item.personal?"本人":"本人以外"}</span>}</label>)}</div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm font-bold text-water"><span>選択 {summary.count}件</span><span>計測 {summary.measuredCount}匹</span><span>最大 {summary.maxSizeCm===null?"—":summary.maxSizeCm+"cm"}</span></div>
+      <p className="text-xs leading-relaxed text-slate-600">同じ便・集計対象の異なる個体だけを選んでください。写真を撮った魚だけの場合はサイズのみ反映し、総釣果数を手入力してください。</p>
+      <button type="button" className={secondaryClass+" w-full"} disabled={!canApply||summary.measuredCount===0} onClick={()=>onApply(summary,false)}>選択した魚のサイズを反映（総数は手入力）</button>
+      <label className="flex items-start gap-2 text-xs leading-relaxed"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={allRecorded} disabled={!canApply} onChange={e=>setAllRecorded(e.target.checked)}/><span>選んだ記録は{source==="captain"?"この便の船中":"この釣行の本人"}釣果の全数で、重複もありません。</span></label>
+      <button type="button" className={buttonClass+" w-full text-sm"} disabled={!canApply||!allRecorded||summary.count>10000} onClick={()=>onApply(summary,true)}>匹数とサイズを反映</button>
+    </>}
+  </section>;
+}
+function PersonMinutesHelper({source,onApply}:{source:TripInput["source"];onApply:(value:number)=>void}){
+  const [people,setPeople]=useState(source==="personal"?"1":"");
+  const [minutes,setMinutes]=useState("");
+  const total=calculatePersonMinutes(Number(people),Number(minutes));
+  return <details className="rounded border border-teal-100 bg-white p-3"><summary className="cursor-pointer text-sm font-bold text-water">人数と時間から実釣人分を計算</summary>
+    <div className="mt-3 grid grid-cols-2 gap-2"><label className="text-xs font-bold">実釣人数<input className={inputClass+" mt-1"} type="text" inputMode="numeric" value={people} disabled={source==="personal"} onChange={e=>setPeople(e.target.value)}/></label><label className="text-xs font-bold">1人あたり実釣分数<input className={inputClass+" mt-1"} type="text" inputMode="numeric" value={minutes} onChange={e=>setMinutes(e.target.value)} placeholder="180"/></label></div>
+    <p className="mt-2 text-xs text-slate-600">全員が同じ時間だけ実釣した場合に使えます。時間が異なる場合は合計人分を直接入力してください。</p>
+    <button type="button" disabled={total===null} className={secondaryClass+" mt-2 w-full text-sm"} onClick={()=>{if(total!==null)onApply(total);}}>{total===null?"実釣人分に反映":total+"人分を反映"}</button>
+  </details>;
+}
+function ResearchPostCard({trip,onClose}:{trip:StoredTrip;onClose:()=>void}){
+  const [text,setText]=useState(()=>formatResearchPost(trip));
+  const [message,setMessage]=useState("");
+  useEffect(()=>{document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});},[]);
+  async function copy(){try{await navigator.clipboard.writeText(text);setMessage("投稿文をコピーしました。SNSに貼り付けて編集できます。");}catch{setMessage("コピーできませんでした。投稿文を選択してコピーしてください。");}}
+  return <section id="research-post" className={cardClass+" scroll-mt-24"}><div className="flex items-center justify-between gap-2"><h2 className="text-xl font-black">SNS用 釣果ダイジェスト</h2><button type="button" className="text-sm font-bold text-water underline" onClick={onClose}>閉じる</button></div>
+    <p className="mt-2 text-xs text-slate-600">保存済みの実数から作成した投稿文です。必要に応じて編集してください。自動投稿は行いません。</p>
+    <textarea aria-label="SNS投稿文" rows={7} className={inputClass+" mt-3 text-sm leading-relaxed"} value={text} onChange={e=>{setText(e.target.value);setMessage("");}}/>
+    <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!text.trim()} className={buttonClass} onClick={()=>void copy()}>投稿文をコピー</button><button type="button" className={secondaryClass} onClick={()=>{setText(formatResearchPost(trip));setMessage("");}}>記録から作り直す</button></div>
+    {message&&<p aria-live="polite" className="mt-2 text-sm text-water">{message}</p>}
+  </section>;
 }
