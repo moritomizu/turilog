@@ -1,12 +1,34 @@
 "use client";
-import { addDoc, collection, doc, getDocs, runTransaction, serverTimestamp, deleteDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, getDocFromServer, getDocsFromServer, query, where, runTransaction, serverTimestamp, deleteDoc } from "firebase/firestore";
+import { getUserProfile } from "@/lib/userProfiles";
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
-import { RESEARCH_VERSION, REVIEW_RATINGS, tripId, validateTrip, type ResearchTrip, type TripInput, type ResearchAnalysis, type ReviewRating } from "@/lib/catchResearch";
+import { RESEARCH_VERSION, REVIEW_RATINGS, tripId, validateTrip, normalizeResearchCatch, type ResearchCatchCandidate, type ResearchTrip, type TripInput, type ResearchAnalysis, type ReviewRating } from "@/lib/catchResearch";
 
 export type StoredTrip = ResearchTrip & { revision: number };
 export type StoredReview = { id: string; version: string; rating: ReviewRating; findingKey: string; findingText: string; evidence: string; note: string; createdAt: string | null };
 function assertSelf(uid: string) {
   if (getFirebaseAuth().currentUser?.uid !== uid) throw new Error("再ログインしてください。");
+}
+// The same gate is used by the pilot and its links. Production rules remain authoritative.
+export async function hasCatchResearchAccess(uid:string):Promise<boolean> {
+  assertSelf(uid);
+  const user=getFirebaseAuth().currentUser;
+  const [profile,token]=await Promise.all([getUserProfile(uid),user?.getIdTokenResult()]);
+  assertSelf(uid);
+  if(profile?.subscriptionPlan==="tester"||token?.claims.admin===true) return true;
+  const grant=await getDocFromServer(doc(getFirebaseDb(),"catchResearchAccess",uid));
+  assertSelf(uid);
+  return grant.exists()&&grant.data().enabled===true;
+}
+export async function loadResearchCatchCandidates(uid:string):Promise<ResearchCatchCandidate[]> {
+  assertSelf(uid);
+  const snapshot=await getDocsFromServer(query(collection(getFirebaseDb(),"catches"),where("userId","==",uid)));
+  assertSelf(uid);
+  // Read only the fields needed for candidates. No catch document is modified.
+  return snapshot.docs.flatMap(d=>{
+    const candidate=normalizeResearchCatch(d.id,d.data(),uid);
+    return candidate?[candidate]:[];
+  });
 }
 function tripsRef(uid:string) {
   assertSelf(uid);
