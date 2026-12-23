@@ -22,9 +22,14 @@ const PLAN_LABELS: Partial<Record<SubscriptionPlan, string>> = {
 export async function GET(request: Request) {
   try {
     const { requesterUid, accessToken } = await requireAdmin(request);
-    const query = new URL(request.url).searchParams.get("q")?.trim().toLowerCase() ?? "";
+    const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
     const users = await findUsers(query, accessToken);
-    return NextResponse.json({ users, requesterUid });
+    // Resolve only returned users; isolated grants are not part of subscriptions.
+    const result = await Promise.all(users.map(async (user) => ({
+      ...user,
+      catchResearchEnabled: await readCatchResearchGrant(user.uid, accessToken)
+    })));
+    return NextResponse.json({ users: result, requesterUid });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "ユーザーを取得できませんでした。" },
@@ -38,17 +43,33 @@ export async function PATCH(request: Request) {
     const { requesterUid, accessToken } = await requireAdmin(request);
     const body = (await request.json()) as Record<string, unknown>;
     const userId = typeof body.userId === "string" ? body.userId.trim() : "";
-    const plan = typeof body.plan === "string" ? (body.plan as SubscriptionPlan) : "premium";
-    const enabled = body.enabled === true;
-
-    if (!userId) return NextResponse.json({ error: "対象ユーザーを指定してください。" }, { status: 400 });
-    if (!GRANTABLE_PLANS.includes(plan)) return NextResponse.json({ error: "付与できないプランです。" }, { status: 400 });
+    const plan = typeof body.plan === "string" ? (body.plan as SubscriptionPlan) : "";
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId)) return NextResponse.json({ error: "対象ユーザーを指定してください。" }, { status: 400 });
+    if (typeof body.enabled !== "boolean") return NextResponse.json({ error: "付与または解除を指定してください。" }, { status: 400 });
+    const enabled = body.enabled;
+    const isResearch = body.feature === "catchIntelligence";
+    if ((body.feature !== undefined && !isResearch) || (isResearch && body.plan !== undefined) || (!isResearch && !GRANTABLE_PLANS.includes(plan as SubscriptionPlan))) {
+      return NextResponse.json({ error: "付与できない機能です。" }, { status: 400 });
+    }
 
     const current = await getFirestoreDocument(`users/${userId}`, accessToken);
     if (!current) return NextResponse.json({ error: "対象ユーザーが見つかりません。" }, { status: 404 });
 
+    if (isResearch) {
+      await patchFirestoreDocument(`catchResearchAccess/${userId}`, {
+        enabled,
+        updatedAt: new Date(),
+        updatedBy: requesterUid
+      }, accessToken);
+      return NextResponse.json({
+        user: { ...toAdminUser(userId, current), catchResearchEnabled: enabled },
+        message: enabled ? "Catch Intelligenceの利用を許可しました。" : "Catch Intelligenceの利用許可を解除しました。"
+      });
+    }
+    const catchResearchEnabled = await readCatchResearchGrant(userId, accessToken);
+    const selectedPlan = plan as SubscriptionPlan;
     const existing = normalizeGrantedPlans(current.adminGrantedPlans);
-    const next = enabled ? [...new Set([...existing, plan])] : existing.filter((item) => item !== plan);
+    const next = enabled ? [...new Set([...existing, selectedPlan])] : existing.filter((item) => item !== selectedPlan);
     await patchFirestoreDocument(
       `users/${userId}`,
       {
@@ -60,10 +81,10 @@ export async function PATCH(request: Request) {
     );
 
     return NextResponse.json({
-      user: toAdminUser(userId, { ...current, adminGrantedPlans: next }),
+      user: { ...toAdminUser(userId, { ...current, adminGrantedPlans: next }), catchResearchEnabled },
       message: enabled
-        ? `${PLAN_LABELS[plan]}機能を付与しました。`
-        : `${PLAN_LABELS[plan]}機能の付与を解除しました。`
+        ? `${PLAN_LABELS[selectedPlan]}機能を付与しました。`
+        : `${PLAN_LABELS[selectedPlan]}機能の付与を解除しました。`
     });
   } catch (error) {
     return NextResponse.json(
@@ -89,10 +110,29 @@ async function requireAdmin(request: Request) {
   return { requesterUid: requester.uid, accessToken };
 }
 
+async function readCatchResearchGrant(userId: string, accessToken: string) {
+  const grant = await getFirestoreDocument(`catchResearchAccess/${encodeURIComponent(userId)}`, accessToken);
+  return grant?.enabled === true;
+}
+
 async function findUsers(query: string, accessToken: string) {
-  if (query) {
-    const direct = await getFirestoreDocument(`users/${query}`, accessToken).catch(() => null);
+  const normalized = query.toLowerCase();
+  if (/^[A-Za-z0-9_-]{1,128}$/.test(query)) {
+    const direct = await getFirestoreDocument(`users/${query}`, accessToken);
     if (direct) return [toAdminUser(query, direct)];
+  }
+  if (query.includes("@")) {
+    // Exact email search works even when the user is past the initial 200 results.
+    const emails = [...new Set([query, normalized])];
+    const exact = await runFirestoreQuery({
+      from: [{ collectionId: "users" }],
+      where: { fieldFilter: {
+        field: { fieldPath: "email" }, op: "IN",
+        value: { arrayValue: { values: emails.map(email => ({ stringValue: email })) } }
+      }},
+      limit: 50
+    }, accessToken);
+    if (exact.length) return exact.map(row => toAdminUser(row.id, row.data));
   }
 
   const rows = await runFirestoreQuery(
@@ -106,7 +146,7 @@ async function findUsers(query: string, accessToken: string) {
     .map((row) => toAdminUser(row.id, row.data))
     .filter((user) => {
       if (!query) return true;
-      return [user.uid, user.email, user.displayName].some((value) => value.toLowerCase().includes(query));
+      return [user.uid, user.email, user.displayName].some((value) => value.toLowerCase().includes(normalized));
     })
     .slice(0, 50);
 }
