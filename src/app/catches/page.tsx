@@ -12,6 +12,8 @@ import { deleteCatch, getUserCatches, updateCatchPublicStatus } from "@/lib/catc
 import { logShareEvent } from "@/lib/shareEvents";
 import { formatLengthFromCm, getDefaultUnitSystem } from "@/lib/units";
 import { getUserProfile } from "@/lib/userProfiles";
+import { hasCatchResearchAccess } from "@/lib/catchResearchStore";
+import { jstDate, researchDateFromTimestamp } from "@/lib/catchResearch";
 import { localizePath, type AppLocale } from "@/lib/i18n";
 import { getTidePhaseDisplayLabel } from "@/lib/catchDisplay";
 import { getFishSpeciesLabel } from "@/lib/fishingDictionary";
@@ -30,6 +32,15 @@ function CatchList({ userId }: { userId: string }) {
   const [items, setItems] = useState<Catch[]>([]);
   const [message, setMessage] = useState(locale === "en" ? "Loading your catch log..." : "読み込み中です。");
   const [unitSystem, setUnitSystem] = useState<UnitSystem>(getDefaultUnitSystem(locale));
+  const [researchAllowed, setResearchAllowed] = useState(false);
+  useEffect(()=>{
+    let active=true;
+    setResearchAllowed(false);
+    hasCatchResearchAccess(userId).then(allowed=>{if(active)setResearchAllowed(allowed);}).catch(()=>{if(active)setResearchAllowed(false);});
+    return ()=>{active=false;};
+  },[userId]);
+  const today=jstDate();
+  const recentDate=items.map(item=>researchDateFromTimestamp(item.caughtAt)).filter((date):date is string=>!!date).sort((a,b)=>b.localeCompare(a))[0];
   const digest = useMemo(() => buildDigest(items, locale, unitSystem), [items, locale, unitSystem]);
 
   useEffect(() => {
@@ -48,6 +59,18 @@ function CatchList({ userId }: { userId: string }) {
     <>
       <PageHeader title={locale === "en" ? "Catch Log" : "釣果一覧"} actionHref="/post" actionLabel={locale === "en" ? "Log catch" : "投稿"} />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-5">
+        {researchAllowed && <section className="rounded border border-teal-100 bg-white p-4 shadow-soft">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><p className="text-xs font-black text-water">CATCH INTELLIGENCE</p>
+              <h2 className="mt-1 text-xl font-black text-ink">{tr(locale,"Review your fishing trip","今日の釣行を振り返る")}</h2>
+              <p className="mt-1 text-sm text-slate-600">{tr(locale,"Use logged catches to draft your trip record and social post.","記録した釣果を活用して、実釣記録とSNS投稿文をまとめる")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link className="tap-target rounded bg-water px-4 py-3 text-sm font-black text-white" href={localizePath("/catch-intelligence",locale)+`?date=${today}`}>{tr(locale,"Review today","今日の振り返り")} →</Link>
+              {recentDate&&recentDate!==today&&<Link className="tap-target rounded border border-teal-200 px-4 py-3 text-sm font-bold text-water" href={localizePath("/catch-intelligence",locale)+`?date=${recentDate}`}>{tr(locale,"Latest fishing day","直近の釣行日")} {recentDate.slice(5)}</Link>}
+            </div>
+          </div>
+        </section>}
         {message ? <p className="rounded bg-white p-4 text-sm font-bold text-slate-700 shadow-soft">{message}</p> : null}
         {items.length ? <CatchDigest digest={digest} locale={locale} unitSystem={unitSystem} /> : null}
         {items.length ? <FeatureLock userId={userId} featureKey="csvExport" compact /> : null}
@@ -59,6 +82,7 @@ function CatchList({ userId }: { userId: string }) {
                 item={item}
                 userId={userId}
                 locale={locale}
+                researchAllowed={researchAllowed}
                 onChange={(nextItem) => setItems((current) => current.map((value) => (value.id === nextItem.id ? nextItem : value)))}
                 onDelete={(deletedId) => setItems((current) => current.filter((value) => value.id !== deletedId))}
               />
@@ -70,7 +94,8 @@ function CatchList({ userId }: { userId: string }) {
   );
 }
 
-function CatchActionMenu({ item, userId, locale, onChange, onDelete }: { item: Catch; userId: string; locale: AppLocale; onChange: (item: Catch) => void; onDelete: (catchId: string) => void }) {
+function CatchActionMenu({ item, userId, locale, researchAllowed, onChange, onDelete }: { item: Catch; userId: string; locale: AppLocale; researchAllowed: boolean; onChange: (item: Catch) => void; onDelete: (catchId: string) => void }) {
+  const researchDate=researchDateFromTimestamp(item.caughtAt);
   const [open, setOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [overlayOpen, setOverlayOpen] = useState(false);
@@ -170,6 +195,7 @@ function CatchActionMenu({ item, userId, locale, onChange, onDelete }: { item: C
           <Link href={localizePath(`/catches/${item.id}/edit`, locale)} className="tap-target mt-3 flex w-full items-center justify-center rounded bg-water px-4 py-2 text-sm font-black text-white">
             {tr(locale, "Edit catch", "編集する")}
           </Link>
+          {researchAllowed&&researchDate&&<Link className="tap-target mt-3 flex w-full items-center justify-center rounded border border-teal-200 px-4 py-2 text-sm font-black text-water" href={localizePath("/catch-intelligence",locale)+`?date=${researchDate}`}>{tr(locale,"Review this fishing day","この日の釣行を振り返る")}</Link>}
           <button type="button" disabled={busy} onClick={handleDelete} className="tap-target mt-3 w-full rounded border border-red-200 bg-white px-4 py-2 text-sm font-black text-red-700 disabled:opacity-60">
             {tr(locale, "Delete catch", "削除する")}
           </button>
