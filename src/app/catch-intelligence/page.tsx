@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
-import { getFirebaseAuth } from "@/lib/firebase";
+import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase";
+import { doc, getDocFromServer } from "firebase/firestore";
 import { getUserProfile } from "@/lib/userProfiles";
 import {
   RESEARCH_FIELDS, RESEARCH_SLOTS, SLOT_LABELS, REVIEW_RATINGS, REVIEW_LABELS,
@@ -48,12 +49,17 @@ function PilotGate({userId}:{userId:string}) {
   useEffect(()=>{
     let active=true;
     Promise.all([getUserProfile(userId),getFirebaseAuth().currentUser?.getIdTokenResult()])
-      .then(([profile,token])=>{if(active)setAllowed(profile?.subscriptionPlan==="tester"||token?.claims.admin===true);})
+      .then(async ([profile,token])=>{
+        if(profile?.subscriptionPlan==="tester"||token?.claims.admin===true) return true;
+        const grant=await getDocFromServer(doc(getFirebaseDb(),"catchResearchAccess",userId));
+        return grant.exists()&&grant.data().enabled===true;
+      })
+      .then(value=>{if(active)setAllowed(value);})
       .catch(e=>{if(active){setError(errText(e));setAllowed(false);}});
     return ()=>{active=false;};
   },[userId]);
   if(allowed===null)return <main className="mx-auto max-w-xl p-4">実証実験の利用権限を確認しています。</main>;
-  if(!allowed)return <main className="mx-auto max-w-xl p-4"><section className={cardClass}><h1 className="text-xl font-bold">実証実験は参加者限定です</h1><p className="mt-3 text-sm">MCL3・TaPiYoTaの実証実験に参加する管理者・テスター向けの機能です。既存のアカウント権限を確認してください。</p>{error&&<p className="mt-2 text-sm text-rose-700">{error}</p>}</section></main>;
+  if(!allowed)return <main className="mx-auto max-w-xl p-4"><section className={cardClass}><h1 className="text-xl font-bold">実証実験は参加者限定です</h1><p className="mt-3 text-sm">MCL3・TaPiYoTaの実証実験は利用許可を受けたアカウント向けです。管理者にCatch Intelligenceの利用許可を依頼し、付与後にページを再読み込みしてください。</p>{error&&<p className="mt-2 text-sm text-rose-700">{error}</p>}</section></main>;
   return <Pilot userId={userId}/>;
 }
 function Pilot({userId}:{userId:string}) {
