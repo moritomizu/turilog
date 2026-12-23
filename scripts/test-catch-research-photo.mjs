@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {ownedResearchPhotoUrl,photosForTrip,fitPhoto,reportMetricOptions,reportDisplayMetrics,defaultReportMetricIds,reportLayout,REPORT_FORMATS} from "../src/lib/catchResearchPhoto.ts";
+import {ownedResearchPhotoUrl,photosForTrip,fitPhoto,reportAnglerCount,reportMetricOptions,reportDisplayMetrics,defaultReportMetricIds,reportLayout,REPORT_FORMATS} from "../src/lib/catchResearchPhoto.ts";
 const bucket="test.appspot.com",uid="u1",base="https://firebasestorage.googleapis.com/v0/b/"+bucket+"/o/";
 const url=(p)=>base+encodeURIComponent(p)+"?alt=media&token=12345678-abcd";
 assert.equal(ownedResearchPhotoUrl(url("catches/u1/写真.jpg"),uid,bucket),url("catches/u1/写真.jpg"));
@@ -11,16 +11,29 @@ assert.deepEqual(photosForTrip([p,{...p,id:"b",personal:false}],{...trip,source:
 assert.deepEqual(fitPhoto(2000,1000,1000,1000,"contain"),{x:0,y:250,width:1000,height:500});
 assert.deepEqual(fitPhoto(2000,1000,1000,1000,"cover"),{x:-500,y:0,width:2000,height:1000});
 assert.equal(REPORT_FORMATS.feed.height,1350);assert.equal(REPORT_FORMATS.story.height,1920);
-const metrics=reportMetricOptions(trip);
-assert.deepEqual(metrics.map(m=>m.id),["total","max","measured","cpue","effort"]);
+// Headcount is supplied explicitly; effort data is never used as a denominator for participant average.
+assert.deepEqual(reportMetricOptions(trip).map(m=>m.id),["total","max","measured"]);
+const metrics=reportMetricOptions(trip,4);
+assert.deepEqual(metrics.map(m=>m.id),["total","max","measured","perAngler","anglers"]);
 assert.equal(metrics[0].value,"8");assert.equal(metrics[0].label,"船中釣果");
 assert.equal(metrics[1].label,"この日の最大");assert.equal(metrics[1].value,"61");assert.equal(metrics[1].note,"計測記録内");
-assert.equal(metrics.find(m=>m.id==="cpue").value,"4.00");assert.ok(metrics.every(m=>!m.label.includes("50cm")));
+assert.deepEqual(metrics.find(m=>m.id==="perAngler"),{id:"perAngler",label:"1人あたり",value:"2",unit:"匹",note:"4名の平均"});
+assert.equal(metrics.find(m=>m.id==="anglers").value,"4");
+assert.equal(reportMetricOptions(trip,3).find(m=>m.id==="perAngler").value,"2.67");
+assert.equal(reportMetricOptions({...trip,personMinutes:null},3).find(m=>m.id==="perAngler").value,"2.67");
+assert.equal(reportMetricOptions({...trip,count:0,maxSizeCm:null,measuredCount:0,largeCount:0},3).find(m=>m.id==="perAngler").value,"0");
+assert.equal(reportMetricOptions({...trip,count:1},1000).find(m=>m.id==="perAngler").value,"<0.01");
+assert.ok(metrics.every(m=>!["50cm","1人1時間あたり","合計実釣人時"].some(s=>m.label.includes(s))));
+for(const bad of ["","0","-1","1.5","1e2","1001","Infinity","abc"])assert.equal(reportAnglerCount(bad),null);
+assert.equal(reportAnglerCount("6"),6);assert.equal(reportAnglerCount(" 6 "),6);
+for(const bad of [null,0,-1,2.5,1001,Infinity,NaN])assert.ok(!reportMetricOptions(trip,bad).some(m=>m.id==="perAngler"||m.id==="anglers"));
+assert.ok(!reportMetricOptions({...trip,source:"personal"},4).some(m=>m.id==="perAngler"||m.id==="anglers"));
 assert.deepEqual(defaultReportMetricIds(trip),["total","max"]);
-assert.deepEqual(reportDisplayMetrics(trip,"simple",["total","max"]),[]);
-assert.deepEqual(reportDisplayMetrics(trip,"catch",["cpue"]).map(m=>m.id),["total","max"]);
-assert.deepEqual(reportDisplayMetrics(trip,"data",["cpue","measured"]).map(m=>m.id),["measured","cpue"]);
-assert.equal(reportDisplayMetrics(trip,"data",["total","max","measured","cpue","effort"]).length,4);
+assert.deepEqual(reportDisplayMetrics(trip,"simple",["total","max"],4),[]);
+assert.deepEqual(reportDisplayMetrics(trip,"catch",["perAngler"],4).map(m=>m.id),["total","max"]);
+assert.deepEqual(reportDisplayMetrics(trip,"data",["perAngler","measured"],4).map(m=>m.id),["measured","perAngler"]);
+assert.equal(reportDisplayMetrics(trip,"data",["total","max","measured","perAngler","anglers"],4).length,4);
+assert.deepEqual(reportDisplayMetrics(trip,"data",["perAngler","anglers"]).map(m=>m.id),["total"]);
 assert.deepEqual(reportDisplayMetrics(trip,"data",[]).map(m=>m.id),["total"]);
 const missing={...trip,source:"personal",count:0,maxSizeCm:null,measuredCount:null,largeCount:null,personMinutes:null};
 assert.deepEqual(reportMetricOptions(missing),[{id:"total",label:"本人釣果",value:"0",unit:"匹"}]);
@@ -36,4 +49,4 @@ for(const {height} of Object.values(REPORT_FORMATS)){
     }
   }
 }
-console.log("PASS: owned photo URL, trip scope, contain/cover, metric selection, measured maximum, missing values, 3-format layout bounds");
+console.log("PASS: owned photo URL, trip scope, contain/cover, metric selection, actual participant average, invalid/unknown headcount, measured maximum, missing values, 3-format layout bounds");
