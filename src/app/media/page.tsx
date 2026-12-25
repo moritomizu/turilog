@@ -5,10 +5,10 @@ import { MediaListPage } from "@/components/media/MediaListPage";
 import { getMediaAlternates, getMediaCanonical, getMediaCategories, getMediaPath, getMediaPosts, getMediaTags, getPostSeoTitle, MEDIA_PUBLIC_BASE_URL, MEDIA_REVALIDATE_SECONDS, type WpPost, type WpPostListResponse } from "@/lib/wordpress";
 
 type MediaPageProps = {
-  searchParams?: { page?: string };
+  searchParams?: Promise<{ page?: string }>;
 };
 
-export const revalidate = MEDIA_REVALIDATE_SECONDS;
+export const revalidate = 3600;
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
@@ -32,7 +32,8 @@ export const metadata: Metadata = {
   }
 };
 
-export default async function MediaPage({ searchParams }: MediaPageProps) {
+export default async function MediaPage(props: MediaPageProps) {
+  const searchParams = await props.searchParams;
   const page = parsePage(searchParams?.page);
   const [posts, categories, tags] = await Promise.all([getMediaPosts({ page, perPage: 10 }).catch(() => emptyPostList(page)), getMediaCategories().catch(() => []), getMediaTags().catch(() => [])]);
 

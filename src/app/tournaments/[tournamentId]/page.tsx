@@ -2,7 +2,7 @@
 
 import { Loader } from "@googlemaps/js-api-loader";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { CatchCard } from "@/components/CatchCard";
 import { PageHeader } from "@/components/PageHeader";
@@ -13,7 +13,8 @@ import { canManageApprovals, canManageMembers, canSeeExactLocation, canSeePrivat
 import { getRankingTypeLabel, getTournament, getTournamentParticipants, getTournamentStatus, joinTournament, leaveTournament, uploadTournamentParticipantIcon } from "@/lib/tournaments";
 import type { Catch, DisplayLocation, Tournament, TournamentParticipant, TournamentParticipantGender, TournamentParticipantSafetyInfo } from "@/types";
 
-export default function TournamentDetailPage({ params }: { params: { tournamentId: string } }) {
+export default function TournamentDetailPage(props: { params: Promise<{ tournamentId: string }> }) {
+  const params = use(props.params);
   return (
     <AuthGate>
       {(user) => <TournamentDetail tournamentId={params.tournamentId} userId={user.uid} userName={user.displayName ?? user.email ?? "参加者"} email={user.email ?? null} />}

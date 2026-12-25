@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 import { useLocale } from "next-intl";
 import { TsuriLogLogo } from "@/components/TsuriLogLogo";
 import { getPublicCatch } from "@/lib/catches";
@@ -13,7 +13,8 @@ import type { Catch, UnitSystem } from "@/types";
 
 type ShareMode = "standard" | "data" | "tackle";
 
-export default function EmbedCatchPage({ params }: { params: { id: string } }) {
+export default function EmbedCatchPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const locale = useLocale() as AppLocale;
   const unitSystem = getDefaultUnitSystem(locale);
   const [item, setItem] = useState<Catch | null>(null);

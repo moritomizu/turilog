@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     }
 
     const paths = getRevalidatePaths(body);
-    revalidateTag("wordpress-media");
+    revalidateTag("wordpress-media", "max");
     paths.forEach((path) => revalidatePath(path));
 
     return NextResponse.json({

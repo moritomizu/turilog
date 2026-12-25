@@ -3,8 +3,8 @@ import { createPageMetadata } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 import type { Metadata } from "next";
 
-export function generateMetadata(): Metadata {
-  const locale = getServerLocale();
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
   return createPageMetadata({
     locale,
     alternateLocales: ["ja", "en"],

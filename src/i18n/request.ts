@@ -4,7 +4,7 @@ import { defaultLocale, isAppLocale } from "@/lib/i18n";
 
 export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;
-  const headerLocale = headers().get("x-tsurilog-locale") ?? undefined;
+  const headerLocale = (await headers()).get("x-tsurilog-locale") ?? undefined;
   const locale = isAppLocale(requested) ? requested : isAppLocale(headerLocale) ? headerLocale : defaultLocale;
 
   return {

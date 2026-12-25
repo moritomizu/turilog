@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { createPageMetadata, getTournamentMetadata } from "@/lib/metadata";
 
-export async function generateMetadata({ params }: { params: { tournamentId: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ tournamentId: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const tournament = await getTournamentMetadata(params.tournamentId).catch(() => null);
   return createPageMetadata({
     title: tournament?.title ?? "TSURILOGUE釣り大会",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, use } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGate } from "@/components/AuthGate";
 import { FeatureLock } from "@/components/FeatureLock";
@@ -21,7 +21,8 @@ import { emptySeaTemperatureInfo } from "@/lib/seaTemperature";
 import { emptyWeatherInfo } from "@/lib/weather";
 import type { Catch, Group, GroupMember } from "@/types";
 
-export default function GroupPostPage({ params }: { params: { groupId: string } }) {
+export default function GroupPostPage(props: { params: Promise<{ groupId: string }> }) {
+  const params = use(props.params);
   return <AuthGate>{(user) => <GroupPost groupId={params.groupId} userId={user.uid} />}</AuthGate>;
 }
 

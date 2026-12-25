@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader } from "@googlemaps/js-api-loader";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
 import { buildCatchProofPackage, calculateVerificationScore, checkRankingEligibility } from "@/lib/catchVerification";
@@ -12,7 +12,8 @@ import { generateBlurredLocation, getAreaFromLocation, getDefaultBlurRadius } fr
 import { getTournament } from "@/lib/tournaments";
 import type { Catch, LocationPoint, TackleInfo } from "@/types";
 
-export default function CatchEditPage({ params }: { params: { catchId: string } }) {
+export default function CatchEditPage(props: { params: Promise<{ catchId: string }> }) {
+  const params = use(props.params);
   return <AuthGate>{(user) => <CatchEdit catchId={params.catchId} userId={user.uid} />}</AuthGate>;
 }
 

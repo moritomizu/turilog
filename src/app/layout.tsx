@@ -7,8 +7,8 @@ import { createPageMetadata, getSiteUrl } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 import "./globals.css";
 
-export function generateMetadata(): Metadata {
-  const locale = getServerLocale();
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
   const isEnglish = locale === "en";
 
   return {
@@ -62,12 +62,12 @@ export const viewport: Viewport = {
   themeColor: "#0f766e"
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = getServerLocale();
+  const locale = await getServerLocale();
 
   return (
     <html lang={locale} suppressHydrationWarning>

@@ -7,8 +7,8 @@ import { localizePath, type AppLocale } from "@/lib/i18n";
 import { createPageMetadata, getSiteUrl } from "@/lib/metadata";
 import { getServerLocale } from "@/lib/serverLocale";
 
-export function generateMetadata(): Metadata {
-  const locale = getServerLocale();
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
   return createPageMetadata({
     locale,
     alternateLocales: ["ja", "en"],
@@ -21,8 +21,8 @@ export function generateMetadata(): Metadata {
   });
 }
 
-export default function SignupPage() {
-  const locale = getServerLocale();
+export default async function SignupPage() {
+  const locale = await getServerLocale();
   const content = signupContent[locale];
   const canonical = `${getSiteUrl()}${localizePath("/signup", locale)}`;
 

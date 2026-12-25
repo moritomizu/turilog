@@ -10,7 +10,8 @@ import {
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request, { params }: { params: { tournamentId: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ tournamentId: string }> }) {
+  const params = await props.params;
   try {
     const requester = await verifyFirebaseIdToken(getBearerToken(request));
     const accessToken = await getServiceAccountAccessToken();

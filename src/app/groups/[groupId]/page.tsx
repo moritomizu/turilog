@@ -2,7 +2,7 @@
 
 import { Loader } from "@googlemaps/js-api-loader";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { CatchCard, formatDate } from "@/components/CatchCard";
 import { FeatureLock } from "@/components/FeatureLock";
@@ -17,7 +17,8 @@ import { getDisplayLocation } from "@/lib/locationBlur";
 import { getUserProfile } from "@/lib/userProfiles";
 import type { Catch, DisplayLocation, Group, GroupCatchComment, GroupMember } from "@/types";
 
-export default function GroupDetailPage({ params }: { params: { groupId: string } }) {
+export default function GroupDetailPage(props: { params: Promise<{ groupId: string }> }) {
+  const params = use(props.params);
   return <AuthGate>{(user) => <GroupDetail groupId={params.groupId} userId={user.uid} />}</AuthGate>;
 }
 

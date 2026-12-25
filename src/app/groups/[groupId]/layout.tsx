@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { createPageMetadata, getGroupMetadata } from "@/lib/metadata";
 
-export async function generateMetadata({ params }: { params: { groupId: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ groupId: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const group = await getGroupMetadata(params.groupId).catch(() => null);
   return createPageMetadata({
     title: group?.title ?? "TSURILOGUEグループ",

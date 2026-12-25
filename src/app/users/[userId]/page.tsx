@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
 import { getAgeRangeLabel, getFishingFrequencyLabel, getFishingMotivationLabel } from "@/lib/profileOptions";
 import { getUserProfile } from "@/lib/userProfiles";
 import type { UserProfile } from "@/types";
 
-export default function UserProfilePage({ params }: { params: { userId: string } }) {
+export default function UserProfilePage(props: { params: Promise<{ userId: string }> }) {
+  const params = use(props.params);
   return <AuthGate skipOnboardingCheck>{() => <PublicProfile userId={params.userId} />}</AuthGate>;
 }
 

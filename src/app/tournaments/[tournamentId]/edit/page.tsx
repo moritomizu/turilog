@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, use } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
@@ -8,7 +8,8 @@ import { getFeatureAccess } from "@/lib/features";
 import { deleteTournament, getTournament, parseTargetFishTypes, updateTournament } from "@/lib/tournaments";
 import type { Tournament, TournamentLocationVisibility, TournamentRankingType, TournamentVisibility } from "@/types";
 
-export default function EditTournamentPage({ params }: { params: { tournamentId: string } }) {
+export default function EditTournamentPage(props: { params: Promise<{ tournamentId: string }> }) {
+  const params = use(props.params);
   return (
     <AuthGate>
       {(user) => <TournamentEditForm tournamentId={params.tournamentId} userId={user.uid} />}

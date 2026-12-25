@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 import { getGroupByInviteCode, joinGroup } from "@/lib/groups";
 import { getPreferredParticipantName, rememberParticipantName } from "@/lib/participantName";
 import type { Group } from "@/types";
 
-export default function GroupInvitePage({ params }: { params: { inviteCode: string } }) {
+export default function GroupInvitePage(props: { params: Promise<{ inviteCode: string }> }) {
+  const params = use(props.params);
   const inviteCode = params.inviteCode.toUpperCase();
   const [group, setGroup] = useState<Group | null>(null);
   const [memberCount, setMemberCount] = useState(0);
