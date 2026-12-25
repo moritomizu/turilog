@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 import {
-  getBearerToken,
   getErrorStatus,
   getFirestoreDocument,
-  getServiceAccountAccessToken,
   patchFirestoreDocument,
-  runFirestoreQuery,
-  verifyFirebaseIdToken
+  runFirestoreQuery
 } from "@/lib/server/firebaseRest";
+import { requireAdmin } from "@/lib/server/adminAccess";
 import type { SubscriptionPlan } from "@/types";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+const SEARCH_LIMIT = 3000;
 
 const GRANTABLE_PLANS: SubscriptionPlan[] = ["premium", "organizer", "groupPro"];
 const PLAN_LABELS: Partial<Record<SubscriptionPlan, string>> = {
@@ -22,14 +23,17 @@ const PLAN_LABELS: Partial<Record<SubscriptionPlan, string>> = {
 export async function GET(request: Request) {
   try {
     const { requesterUid, accessToken } = await requireAdmin(request);
-    const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
-    const users = await findUsers(query, accessToken);
+    const params = new URL(request.url).searchParams;
+    const query = (params.get("q") ?? "").trim().slice(0, 254);
+    const requestedPage = Number(params.get("page") ?? 1);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 1000) : 1;
+    const { users, hasMore, searchLimited } = await findUsers(query, page, accessToken);
     // Resolve only returned users; isolated grants are not part of subscriptions.
     const result = await Promise.all(users.map(async (user) => ({
       ...user,
       catchResearchEnabled: await readCatchResearchGrant(user.uid, accessToken)
     })));
-    return NextResponse.json({ users: result, requesterUid });
+    return NextResponse.json({ users: result, requesterUid, page, hasMore, searchLimited }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "ユーザーを取得できませんでした。" },
@@ -94,61 +98,42 @@ export async function PATCH(request: Request) {
   }
 }
 
-async function requireAdmin(request: Request) {
-  const requester = await verifyFirebaseIdToken(getBearerToken(request));
-  const accessToken = await getServiceAccountAccessToken();
-  const profile = await getFirestoreDocument(`users/${requester.uid}`, accessToken);
-  const adminUids = (process.env.NEXT_PUBLIC_ADMIN_UIDS ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  if (profile?.subscriptionPlan !== "tester" && !adminUids.includes(requester.uid)) {
-    const error = new Error("管理者のみ利用できます。") as Error & { status?: number };
-    error.status = 403;
-    throw error;
-  }
-  return { requesterUid: requester.uid, accessToken };
-}
-
 async function readCatchResearchGrant(userId: string, accessToken: string) {
   const grant = await getFirestoreDocument(`catchResearchAccess/${encodeURIComponent(userId)}`, accessToken);
   return grant?.enabled === true;
 }
 
-async function findUsers(query: string, accessToken: string) {
+async function findUsers(query: string, page: number, accessToken: string) {
   const normalized = query.toLowerCase();
+  const fields = ["displayName", "email", "avatarUrl", "subscriptionPlan", "subscriptionStatus", "adminGrantedPlans"].map(fieldPath => ({ fieldPath }));
+  const select = { fields };
+  const from = [{ collectionId: "users" }];
   if (/^[A-Za-z0-9_-]{1,128}$/.test(query)) {
     const direct = await getFirestoreDocument(`users/${query}`, accessToken);
-    if (direct) return [toAdminUser(query, direct)];
+    if (direct) return { users: page === 1 ? [toAdminUser(query, direct)] : [], hasMore: false, searchLimited: false };
   }
   if (query.includes("@")) {
-    // Exact email search works even when the user is past the initial 200 results.
     const emails = [...new Set([query, normalized])];
     const exact = await runFirestoreQuery({
-      from: [{ collectionId: "users" }],
+      from, select,
       where: { fieldFilter: {
         field: { fieldPath: "email" }, op: "IN",
         value: { arrayValue: { values: emails.map(email => ({ stringValue: email })) } }
       }},
-      limit: 50
+      limit: PAGE_SIZE + 1, offset: (page - 1) * PAGE_SIZE
     }, accessToken);
-    if (exact.length) return exact.map(row => toAdminUser(row.id, row.data));
+    if (exact.length) return { users: exact.slice(0, PAGE_SIZE).map(row => toAdminUser(row.id, row.data)), hasMore: exact.length > PAGE_SIZE, searchLimited: false };
   }
-
-  const rows = await runFirestoreQuery(
-    {
-      from: [{ collectionId: "users" }],
-      limit: 200
-    },
-    accessToken
-  );
-  return rows
-    .map((row) => toAdminUser(row.id, row.data))
-    .filter((user) => {
-      if (!query) return true;
-      return [user.uid, user.email, user.displayName].some((value) => value.toLowerCase().includes(normalized));
-    })
-    .slice(0, 50);
+  if (!query) {
+    const rows = await runFirestoreQuery({ from, select, orderBy: [{field: {fieldPath:"__name__"}, direction:"ASCENDING"}], offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1 }, accessToken);
+    return { users: rows.slice(0, PAGE_SIZE).map(row => toAdminUser(row.id, row.data)), hasMore: rows.length > PAGE_SIZE, searchLimited: false };
+  }
+  // Firestore has no case-insensitive substring operator. Bound this read and
+  // report incomplete results explicitly; UID/email exact lookups remain uncapped.
+  const rows = await runFirestoreQuery({ from, select, limit: SEARCH_LIMIT + 1 }, accessToken);
+  const filtered = rows.slice(0, SEARCH_LIMIT).map(row => toAdminUser(row.id, row.data))
+    .filter(user => [user.uid, user.email, user.displayName].some(value => value.toLowerCase().includes(normalized)));
+  return { users: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), hasMore: filtered.length > page * PAGE_SIZE, searchLimited: rows.length > SEARCH_LIMIT };
 }
 
 function toAdminUser(uid: string, data: Record<string, unknown>) {

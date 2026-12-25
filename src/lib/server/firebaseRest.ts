@@ -46,7 +46,7 @@ export function getBearerToken(request: Request) {
   return match[1];
 }
 
-export async function getServiceAccountAccessToken() {
+export async function getServiceAccountAccessToken(scope: "datastore" | "identitytoolkit" = "datastore") {
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
   const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
   if (!clientEmail || !privateKey || !projectId) {
@@ -57,7 +57,7 @@ export async function getServiceAccountAccessToken() {
   const claim = base64url(
     JSON.stringify({
       iss: clientEmail,
-      scope: "https://www.googleapis.com/auth/datastore",
+      scope: `https://www.googleapis.com/auth/${scope}`,
       aud: "https://oauth2.googleapis.com/token",
       iat: now,
       exp: now + 3600
@@ -82,6 +82,7 @@ export async function getServiceAccountAccessToken() {
 export async function getFirestoreDocument(path: string, accessToken: string) {
   ensureFirestoreConfig();
   const response = await fetch(`${firestoreBaseUrl}/${path}`, {
+    cache: "no-store",
     headers: { Authorization: `Bearer ${accessToken}` }
   });
   if (response.status === 404) return null;
@@ -108,6 +109,7 @@ export async function runFirestoreQuery(structuredQuery: Record<string, unknown>
   ensureFirestoreConfig();
   const response = await fetch(`${firestoreBaseUrl}:runQuery`, {
     method: "POST",
+    cache: "no-store",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify({ structuredQuery })
   });

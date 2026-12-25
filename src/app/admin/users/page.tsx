@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { usePathname } from "next/navigation";
+import { getLocaleFromPathname, localizePath } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
@@ -50,7 +52,12 @@ export default function AdminUsersPage() {
 }
 
 function AdminUsers() {
+  const locale = getLocaleFromPathname(usePathname());
   const [query, setQuery] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [searchLimited, setSearchLimited] = useState(false);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingKey, setUpdatingKey] = useState("");
@@ -61,6 +68,7 @@ function AdminUsers() {
     if (!token) throw new Error("ログイン情報を確認できませんでした。");
     const response = await fetch(path, {
       ...init,
+      cache: "no-store",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...init?.headers }
     });
     const data = await response.json();
@@ -68,11 +76,18 @@ function AdminUsers() {
     return data;
   }, []);
 
-  const loadUsers = useCallback(async (search: string) => {
+  const loadUsers = useCallback(async (search: string, requestedPage = 1) => {
     setLoading(true);
     setMessage("");
+    setActiveQuery(search);
+    setPage(requestedPage);
+    setHasMore(false);
+    setSearchLimited(false);
+    setUsers([]);
     try {
-      const data = await request(`/api/admin/users?q=${encodeURIComponent(search)}`);
+      const data = await request(`/api/admin/users?q=${encodeURIComponent(search)}&page=${requestedPage}`);
+      setHasMore(data.hasMore === true);
+      setSearchLimited(data.searchLimited === true);
       setUsers(Array.isArray(data.users) ? data.users : []);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "ユーザーを取得できませんでした。");
@@ -82,7 +97,13 @@ function AdminUsers() {
   }, [request]);
 
   useEffect(() => {
-    void loadUsers("");
+    let initialQuery = "";
+    try {
+      initialQuery = (sessionStorage.getItem("tsurilogue:adminGrantUser") ?? "").slice(0, 254);
+      sessionStorage.removeItem("tsurilogue:adminGrantUser");
+    } catch { /* exact search remains available */ }
+    setQuery(initialQuery);
+    void loadUsers(initialQuery);
   }, [loadUsers]);
 
   async function togglePlan(user: AdminUser, plan: GrantablePlan) {
@@ -155,6 +176,7 @@ function AdminUsers() {
         {loading ? <p className="p-5 text-center text-sm font-bold text-slate-500">ユーザーを確認しています。</p> : null}
         {!loading && users.length === 0 ? <p className="p-5 text-center text-sm font-bold text-slate-500">該当するユーザーが見つかりません。</p> : null}
 
+        {searchLimited && <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">部分一致検索は先頭3000件が対象です。UID・メールの完全一致で検索してください。</p>}
         <section className="grid gap-3">
           {users.map((user) => {
             return (
@@ -173,6 +195,7 @@ function AdminUsers() {
                     <p className="mt-1 break-all text-[11px] text-slate-400">UID: {user.uid}</p>
                   </div>
                 </div>
+                <a className="mt-3 inline-block text-sm font-black text-water underline" href={localizePath("/admin/growth", locale)} onClick={() => { try { sessionStorage.setItem("tsurilogue:adminGrowthUser", user.uid); } catch { /* search manually */ } }}>利用状況・釣果投稿を見る</a>
                 <div className="mt-3 flex flex-wrap gap-2 text-xs font-black">
                   <span className="rounded bg-slate-100 px-2 py-1 text-slate-700">契約: {user.subscriptionPlan}</span>
                   {user.subscriptionPlan !== "free" ? (
@@ -221,6 +244,7 @@ function AdminUsers() {
             );
           })}
         </section>
+        {!loading && <div className="flex items-center justify-between gap-2"><button type="button" disabled={page <= 1 || !!updatingKey} className="rounded bg-water px-3 py-2 text-sm font-bold text-white disabled:opacity-40" onClick={() => void loadUsers(activeQuery, page - 1)}>前へ</button><span className="text-sm font-bold">{page} ページ</span><button type="button" disabled={!hasMore || !!updatingKey} className="rounded bg-water px-3 py-2 text-sm font-bold text-white disabled:opacity-40" onClick={() => void loadUsers(activeQuery, page + 1)}>次へ</button></div>}
       </main>
     </>
   );
