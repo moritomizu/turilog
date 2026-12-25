@@ -57,7 +57,7 @@ export function reportMetricOptions(t:ReportTrip, anglerCount:number|null=null):
     result.push({id:"anglers",label:"釣り人数",value:String(anglerCount),unit:"名"});
   }
   if(scan){
-    for(const item of scan.species)result.push({id:"species:"+item.name,label:item.name,value:String(item.count),unit:"匹",...(scan.fullCatch?{}:{note:"写真内"})});
+    for(const item of scan.species)result.push({id:("species:"+item.name) as ReportMetricId,label:item.name,value:String(item.count),unit:"匹",...(scan.fullCatch?{}:{note:"写真内"})});
     if(scan.leader)result.push({id:"leader",label:"竿頭（"+scan.leader.basis+"）",value:String(scan.leader.count),unit:"匹",note:scan.leader.tags.length>1?"同率"+scan.leader.tags.length+"名":scan.leader.tags[0]+"タグ"});
   }
   return result;

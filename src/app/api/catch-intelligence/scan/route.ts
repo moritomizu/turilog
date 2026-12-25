@@ -10,7 +10,7 @@ export const maxDuration=60;
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 const reply=(x:unknown,status=200)=>NextResponse.json(x,{status,headers});
 const fail=(message:string,status=400)=>reply({error:message},status);
-const key=()=>process.env.CATCH_SCAN_OPENAI_API_KEY?.trim();
+const key=()=>process.env.CATCH_SCAN_OPENAI_API_KEY?.trim()||process.env.OPENAI_API_KEY?.trim();
 async function context(request:Request){
   const identity=await verifyFirebaseIdToken(getBearerToken(request));
   if(!isScanPilot(identity.email,identity.emailVerified,process.env.CATCH_SCAN_MCL3_EMAIL))throw Object.assign(new Error("MCL3限定です。"),{status:403});

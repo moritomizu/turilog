@@ -92,7 +92,7 @@ export function CatchScanPanel({trip,userId,onSaved}:{trip:StoredTrip;userId:str
     <p className="mt-2 text-sm">全体釣果写真から魚種・匹数・口のタグを読み取り、確認後にレポートへ反映します。</p>
     {!status&&<p className="mt-2 text-sm">利用設定を確認中…</p>}
     {status&&<p className="mt-2 text-xs text-slate-600">本日の解析 {status.used}/{status.dailyLimit}回（日本時間）／判明分の推定料金 ${status.usd.toFixed(4)} USD。失敗・使用量不明の呼び出しも回数に含みます。</p>}
-    {status&&!status.configured&&<p className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">AI接続は準備中です（サーバーの専用APIキーが未設定）。人数の保存と手動仕分けは利用できます。</p>}
+    {status&&!status.configured&&<p className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">AI接続は準備中です（サーバーのAPIキーが未設定）。人数の保存と手動仕分けは利用できます。</p>}
     <fieldset disabled={busy||!status} className="mt-3 space-y-3 disabled:opacity-60">
       <label className="block text-sm font-bold">全体釣果の写真<input className="mt-1 block w-full text-sm" type="file" accept="image/*" onChange={e=>{setFile(e.target.files?.[0]??null);setAllowSend(false);setMessage("");}}/></label>
       {preview&&<div className="overflow-hidden rounded-lg bg-slate-100">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={preview} alt="AIで解析する釣果写真" className="mx-auto max-h-80 object-contain"/></div>}
