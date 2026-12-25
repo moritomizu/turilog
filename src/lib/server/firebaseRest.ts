@@ -30,7 +30,8 @@ export async function verifyFirebaseIdToken(token: string) {
   }
   return {
     uid: user.localId as string,
-    email: typeof user.email === "string" ? (user.email as string) : undefined
+    email: typeof user.email === "string" ? (user.email as string) : undefined,
+    emailVerified: user.emailVerified === true
   };
 }
 
@@ -182,4 +183,21 @@ function fromFirestoreValue(value: Record<string, unknown>): unknown {
     return fromFirestoreFields(mapValue.fields ?? {});
   }
   return undefined;
+}
+
+
+// Create-only reservation: protects the paid scan quota even across serverless instances.
+export async function createFirestoreDocumentOnce(path:string,data:Record<string,unknown>,accessToken:string):Promise<boolean>{
+  ensureFirestoreConfig();
+  const fields=Object.fromEntries(Object.entries(data).map(([key,value])=>[key,toFirestoreValue(value)]));
+  const response=await fetch(`${firestoreBaseUrl}/${path}?currentDocument.exists=false`,{
+    method:"PATCH",headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},body:JSON.stringify({fields})
+  });
+  if(response.status===409||response.status===412)return false;
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok){
+    if(result.error?.status==="ALREADY_EXISTS"||result.error?.status==="FAILED_PRECONDITION")return false;
+    throw new Error("AI利用枠を確保できません。");
+  }
+  return true;
 }

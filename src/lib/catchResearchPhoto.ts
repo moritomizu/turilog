@@ -1,4 +1,5 @@
 import type { ResearchCatchCandidate, TripInput } from "./catchResearch";
+import type { ReportScan } from "./catchScan";
 
 export type ResearchPhotoCandidate = ResearchCatchCandidate & { url: string };
 export const MAX_REPORT_PHOTO_BYTES = 20 * 1024 * 1024;
@@ -31,7 +32,8 @@ export function fitPhoto(sw:number, sh:number, w:number, h:number, fit:ReportFit
   return { x:(w-sw*scale)/2, y:(h-sh*scale)/2, width:sw*scale, height:sh*scale };
 }
 export const REPORT_METRIC_IDS = ["total","max","measured","perAngler","anglers"] as const;
-export type ReportMetricId = (typeof REPORT_METRIC_IDS)[number];
+export type ReportMetricId = (typeof REPORT_METRIC_IDS)[number] | `species:${string}` | "leader";
+export type ReportTrip = TripInput & { scanReport?: ReportScan };
 export type ReportMetric = { id:ReportMetricId; label:string; value:string; unit:string; note?:string };
 export const MAX_REPORT_METRICS = 4;
 export const MAX_REPORT_ANGLERS = 1000;
@@ -40,24 +42,30 @@ export function reportAnglerCount(raw:string):number|null {
   const n=Number(raw);
   return Number.isSafeInteger(n)&&n>=1&&n<=MAX_REPORT_ANGLERS?n:null;
 }
-export function reportMetricOptions(t:TripInput, anglerCount:number|null=null):ReportMetric[] {
-  const result:ReportMetric[] = [{id:"total",label:t.source==="captain"?"船中釣果":"本人釣果",value:String(t.count),unit:"匹"}];
+export function reportMetricOptions(t:ReportTrip, anglerCount:number|null=null):ReportMetric[] {
+  const scan=t.source==="captain"?t.scanReport:undefined;
+  const total=scan?.fullCatch?scan.total:t.count;
+  const result:ReportMetric[] = [{id:"total",label:scan?.fullCatch?"船中総釣果":t.source==="captain"?"船中釣果":"本人釣果",value:String(total),unit:"匹"}];
   if(t.maxSizeCm!==null)result.push({id:"max",label:"この日の最大",value:String(t.maxSizeCm),unit:"cm",note:"計測記録内"});
   if(t.measuredCount!==null)result.push({id:"measured",label:"計測した魚",value:String(t.measuredCount),unit:"匹"});
   // Actual fishing participants only; aggregate effort minutes cannot reveal a headcount.
   // Personal reports have no crew-level average.
   if(t.source==="captain"&&anglerCount!==null&&Number.isSafeInteger(anglerCount)&&anglerCount>=1&&anglerCount<=MAX_REPORT_ANGLERS){
-    const average=t.count/anglerCount;
+    const average=total/anglerCount;
     const value=average>0&&average<0.01?"<0.01":String(Number(average.toFixed(2)));
     result.push({id:"perAngler",label:"1人あたり",value,unit:"匹",note:anglerCount+"名の平均"});
     result.push({id:"anglers",label:"釣り人数",value:String(anglerCount),unit:"名"});
   }
+  if(scan){
+    for(const item of scan.species)result.push({id:("species:"+item.name) as ReportMetricId,label:item.name,value:String(item.count),unit:"匹",...(scan.fullCatch?{}:{note:"写真内"})});
+    if(scan.leader)result.push({id:"leader",label:"竿頭（"+scan.leader.basis+"）",value:String(scan.leader.count),unit:"匹",note:scan.leader.tags.length>1?"同率"+scan.leader.tags.length+"名":scan.leader.tags[0]+"タグ"});
+  }
   return result;
 }
-export function defaultReportMetricIds(t:TripInput):ReportMetricId[] {
+export function defaultReportMetricIds(t:ReportTrip):ReportMetricId[] {
   return reportMetricOptions(t).filter(m=>m.id==="total"||m.id==="max").map(m=>m.id);
 }
-export function reportDisplayMetrics(t:TripInput, template:ReportTemplate, selected:readonly ReportMetricId[], anglerCount:number|null=null):ReportMetric[] {
+export function reportDisplayMetrics(t:ReportTrip, template:ReportTemplate, selected:readonly ReportMetricId[], anglerCount:number|null=null):ReportMetric[] {
   const metrics=reportMetricOptions(t,anglerCount);
   if(template==="simple")return [];
   if(template==="catch")return metrics.filter(m=>m.id==="total"||m.id==="max");
@@ -76,3 +84,4 @@ export function reportLayout(height:number,metricCount:number,hasPhoto:boolean){
   const statsTop=hasPhoto?logoTop-gap-metricHeight:headerBottom+(logoTop-gap-headerBottom-metricHeight)/2;
   return {top,headerBottom,logoTop,statsTop,rowHeight,photoBottom:metricCount?statsTop-22:logoTop-22};
 }
+
