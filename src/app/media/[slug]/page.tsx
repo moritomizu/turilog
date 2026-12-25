@@ -150,6 +150,8 @@ export default async function MediaArticlePage({ params }: MediaArticlePageProps
             dangerouslySetInnerHTML={{ __html: html }}
           />
 
+          <Sprint01RelatedGuides slug={post.slug} />
+
           <LiveDataBlock />
 
           <div className="mt-10 flex flex-wrap gap-2">
@@ -161,7 +163,7 @@ export default async function MediaArticlePage({ params }: MediaArticlePageProps
           </div>
 
           <div className="mt-12">
-            <MediaCta clusterKey={cluster.key} />
+            <MediaCta clusterKey={cluster.key} articleSlug={post.slug} />
           </div>
         </article>
 
@@ -177,6 +179,65 @@ export default async function MediaArticlePage({ params }: MediaArticlePageProps
         ) : null}
       </main>
     </>
+  );
+}
+
+const sprint01RelatedGuides: Record<string, Array<{ href: string; title: string; description: string }>> = {
+  "catch-log-app-comparison": [
+    {
+      href: "/ja/media/what-is-fishing-log",
+      title: "釣りログとは？記録する項目と活用方法",
+      description: "アプリを選ぶ前に、釣りログの基本と残しておきたい情報を確認できます。"
+    },
+    {
+      href: "/ja/media/how-to-write-fishing-diary",
+      title: "釣り日記の書き方と初心者向けテンプレート",
+      description: "写真と短いメモから無理なく記録を続ける方法を紹介します。"
+    }
+  ],
+  "what-is-fishing-log": [
+    {
+      href: "/ja/media/catch-log-app-comparison",
+      title: "釣果記録・釣りログアプリの選び方",
+      description: "記録、分析、共有、ランキング、大会など、目的に合うアプリの選び方を確認できます。"
+    },
+    {
+      href: "/ja/media/how-to-write-fishing-diary",
+      title: "釣り日記の書き方と初心者向けテンプレート",
+      description: "実際に記録を始めるときに使える、短く続けやすいテンプレートを紹介します。"
+    }
+  ],
+  "how-to-write-fishing-diary": [
+    {
+      href: "/ja/media/what-is-fishing-log",
+      title: "釣りログと釣果記録・釣り日記の違い",
+      description: "何を記録し、過去の釣果を次の釣行へどう活かすかを詳しく解説します。"
+    },
+    {
+      href: "/ja/media/catch-log-app-comparison",
+      title: "釣果記録をアプリで残すときの選び方",
+      description: "写真、釣行条件、共有など、スマホで記録するときの比較ポイントを確認できます。"
+    }
+  ]
+};
+
+function Sprint01RelatedGuides({ slug }: { slug: string }) {
+  const guides = sprint01RelatedGuides[slug];
+  if (!guides) return null;
+
+  return (
+    <aside className="mt-10 rounded-[1.5rem] border border-teal-100 bg-teal-50/60 p-5 sm:p-6" aria-labelledby="sprint01-related-guides-title">
+      <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0f766e]">Related Guides</p>
+      <h2 id="sprint01-related-guides-title" className="mt-2 text-xl font-black text-slate-950">あわせて読みたい関連記事</h2>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {guides.map((guide) => (
+          <Link key={guide.href} href={guide.href} className="rounded-2xl border border-teal-100 bg-white p-4 shadow-sm transition hover:border-teal-300 hover:bg-teal-50">
+            <span className="block text-sm font-black leading-6 text-slate-950">{guide.title}</span>
+            <span className="mt-2 block text-xs font-bold leading-6 text-slate-600">{guide.description}</span>
+          </Link>
+        ))}
+      </div>
+    </aside>
   );
 }
 

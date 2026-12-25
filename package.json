@@ -10,6 +10,7 @@
     "check:i18n": "node scripts/check-i18n-keys.mjs",
     "check:global-seo": "node scripts/check-global-seo.mjs",
     "check:media-soft404": "node scripts/check-media-soft404.mjs",
+    "check:seo-batch1a": "node scripts/check-seo-batch1a.mjs",
     "check:taxonomy": "node scripts/check-taxonomy-cleanup.mjs",
     "lint": "next lint"
   },
