@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useLocale } from "next-intl";
 import { AuthGate } from "@/components/AuthGate";
 import { CatchCard } from "@/components/CatchCard";
 import { PageHeader } from "@/components/PageHeader";
@@ -16,6 +17,8 @@ export default function RankingPage() {
 }
 
 function Ranking({ userId }: { userId: string }) {
+  const locale = useLocale();
+  const en = locale === "en";
   const [items, setItems] = useState<Catch[]>([]);
   const [message, setMessage] = useState("読み込み中です。");
 
@@ -23,10 +26,10 @@ function Ranking({ userId }: { userId: string }) {
     getUserCatches(userId)
       .then((result) => {
         setItems(result);
-        setMessage(result.length ? "" : "ランキング対象の釣果がありません。");
+        setMessage(result.length ? "" : en ? "You do not have any catches to rank yet." : "ランキング対象の釣果がありません。");
       })
-      .catch((error) => setMessage(error instanceof Error ? error.message : "ランキングを読み込めませんでした。"));
-  }, [userId]);
+      .catch((error) => setMessage(error instanceof Error ? error.message : en ? "Could not load your catch rankings." : "ランキングを読み込めませんでした。"));
+  }, [en, userId]);
 
   const yearly = useMemo(() => [...items].sort((a, b) => b.sizeCm - a.sizeCm).slice(0, 3), [items]);
   const byFish = useMemo(() => topNByGroup(items, (item) => item.fishType, 3), [items]);
@@ -34,12 +37,12 @@ function Ranking({ userId }: { userId: string }) {
 
   return (
     <>
-      <PageHeader title="ランキング" />
+      <PageHeader title={en ? "My catch rankings" : "自分の釣果ランキング"} />
       <main className="mx-auto max-w-5xl space-y-8 px-4 py-5">
         {message ? <p className="rounded bg-white p-4 text-sm font-bold text-slate-700 shadow-soft">{message}</p> : null}
-        <RankingSection title="年間最大サイズランキング" items={yearly} />
-        <FishRankingSection title="魚種別最大サイズランキング" groups={byFish} />
-        <RankingSection title="月別最大サイズランキング" items={byMonth} />
+        <RankingSection title={en ? "Largest catches this year" : "年間最大サイズランキング"} items={yearly} />
+        <FishRankingSection title={en ? "Largest catches by species" : "魚種別最大サイズランキング"} groups={byFish} />
+        <RankingSection title={en ? "Largest catches by month" : "月別最大サイズランキング"} items={byMonth} />
       </main>
     </>
   );

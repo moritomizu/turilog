@@ -1,7 +1,7 @@
 import { createPageMetadata } from "@/lib/metadata";
 
 export const metadata = createPageMetadata({
-  title: "釣果ランキング",
+  title: "自分の釣果ランキング",
   description: "年間最大サイズ、魚種別最大サイズ、月別最大サイズを見返して、自分の釣果記録を楽しく伸ばせるランキング画面です。",
   path: "/ranking"
 });

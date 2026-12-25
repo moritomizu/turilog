@@ -1,28 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServiceAccountAccessToken, runFirestoreQuery } from "@/lib/server/firebaseRest";
+import { isExplicitlyPublic, normalizePublicCatchForLiveData, type PublicCatchForLiveData } from "@/lib/publicCatchPrivacy";
 
 export const revalidate = 300;
 export const dynamic = "force-dynamic";
-
-type PublicCatchForLiveData = {
-  fishType: string;
-  sizeCm: number;
-  caughtAt: string;
-  createdAt: string;
-  areaName: string;
-  areaCode: string;
-  pointName: string;
-  tackleName: string;
-  lure: string;
-  rod: string;
-  reel: string;
-  fishingGenre: string;
-  method: string;
-  tackle?: {
-    lureName?: string;
-    lureColor?: string;
-  };
-};
 
 type LiveDataResponse = {
   totalCatches: number;
@@ -53,6 +34,13 @@ export async function GET(request: Request) {
     const rows = await runFirestoreQuery(
       {
         from: [{ collectionId: "publicCatches" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "isPublic" },
+            op: "EQUAL",
+            value: { booleanValue: true }
+          }
+        },
         orderBy: [{ field: { fieldPath: "caughtAt" }, direction: "DESCENDING" }],
         limit: QUERY_LIMIT
       },
@@ -60,7 +48,8 @@ export async function GET(request: Request) {
     );
 
     const catches = rows
-      .map((row) => normalizePublicCatch(row.data))
+      .map((row) => normalizePublicCatchForLiveData(row.data))
+      .filter(isExplicitlyPublic)
       .filter((item) => isWithinPeriod(item, since))
       .filter((item) => matchesFilter(item.fishType, filters.fish))
       .filter((item) => matchesArea(item, filters.area))
@@ -69,7 +58,7 @@ export async function GET(request: Request) {
     const response = summarizeLiveData(catches);
     return NextResponse.json(response, {
       headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600"
+        "Cache-Control": "public, s-maxage=60, must-revalidate"
       }
     });
   } catch (error) {
@@ -98,29 +87,6 @@ function summarizeLiveData(catches: PublicCatchForLiveData[]): LiveDataResponse 
     popularArea: getMostFrequent(catches.map((item) => item.areaName).filter(Boolean)) || "未集計",
     popularTimeRange: getMostFrequent(catches.map((item) => getTimeRangeLabel(item.caughtAt)).filter(Boolean)) || "未集計",
     latestUpdatedAt: latestUpdatedAt ? new Date(latestUpdatedAt).toISOString() : null
-  };
-}
-
-function normalizePublicCatch(data: Record<string, unknown>): PublicCatchForLiveData {
-  const tackle = isRecord(data.tackle) ? data.tackle : {};
-  return {
-    fishType: getString(data.fishType),
-    sizeCm: getNumber(data.sizeCm),
-    caughtAt: getString(data.caughtAt),
-    createdAt: getString(data.createdAt),
-    areaName: getString(data.areaName),
-    areaCode: getString(data.areaCode),
-    pointName: getString(data.pointName),
-    tackleName: getString(data.tackleName),
-    lure: getString(data.lure),
-    rod: getString(data.rod),
-    reel: getString(data.reel),
-    fishingGenre: getString(data.fishingGenre),
-    method: getString(data.method),
-    tackle: {
-      lureName: getString(tackle.lureName),
-      lureColor: getString(tackle.lureColor)
-    }
   };
 }
 
@@ -193,16 +159,4 @@ function parseDate(value: string) {
 
 function roundToOneDecimal(value: number) {
   return Math.round(value * 10) / 10;
-}
-
-function getString(value: unknown) {
-  return typeof value === "string" ? value : "";
-}
-
-function getNumber(value: unknown) {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

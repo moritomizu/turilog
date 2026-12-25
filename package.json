@@ -10,7 +10,9 @@
     "check:i18n": "node scripts/check-i18n-keys.mjs",
     "check:global-seo": "node scripts/check-global-seo.mjs",
     "check:media-soft404": "node scripts/check-media-soft404.mjs",
+    "check:privacy": "node scripts/check-public-data-privacy.mjs",
     "check:taxonomy": "node scripts/check-taxonomy-cleanup.mjs",
+    "test:firestore-rules": "node scripts/run-firestore-rules-tests.mjs",
     "lint": "next lint"
   },
   "dependencies": {
@@ -22,6 +24,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
     "@types/google.maps": "^3.58.1",
     "@types/node": "^20.17.6",
     "@types/react": "^18.3.12",
@@ -29,6 +32,7 @@
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.1",
     "eslint-config-next": "14.2.16",
+    "firebase-tools": "^15.38.1",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3"
