@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { CatchScanPanel } from "@/components/share/CatchScanPanel";
+import { scanReportText,type ReportScan } from "@/lib/catchScan";
 import { TripReportImageEditor } from "@/components/share/TripReportImageEditor";
 import type { ResearchPhotoCandidate } from "@/lib/catchResearchPhoto";
 import { AuthGate } from "@/components/AuthGate";
@@ -172,7 +174,7 @@ function Pilot({userId,initialDate}:{userId:string;initialDate:string}) {
       <h1 className="mt-2 text-2xl font-black sm:text-3xl">釣行の振り返り</h1>
       <p className="mt-3 text-sm leading-relaxed text-teal-50">記録した釣果から、その日の実釣記録を作成し、SNS投稿文・画像と分析に活用できます。</p>
       <div className="mt-4 flex flex-wrap gap-2"><a href="#research-trip" className="rounded bg-white px-4 py-3 text-sm font-bold text-ink">実釣記録を作成 ↓</a><a href="#research-history" className="rounded border border-teal-200 px-4 py-3 text-sm font-bold text-white">保存した記録・レポート</a></div>
-      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.5：釣果入力補助・記録・統計分析・SNS用画像。生成AIによる分析文やSNS自動公開は未接続。記録は非公開です。</p>
+      <p className="mt-3 text-xs text-teal-100">実証実験 V1.2.6：釣果入力補助・記録・統計分析・SNS用画像。MCL3限定のAI CATCH SCAN（API設定が必要）。SNS自動公開は行いません。</p>
     </section>
     <div aria-live="polite" className="space-y-2">
       {!ready&&!error&&<p className="text-sm">保存済みの記録を読み込み中です。</p>}
@@ -305,15 +307,31 @@ function PersonMinutesHelper({source,onApply}:{source:TripInput["source"];onAppl
   </details>;
 }
 function ResearchPostCard({trip,userId,photos,loading,error,onClose}:{trip:StoredTrip;userId:string;photos:ResearchPhotoCandidate[];loading:boolean;error:string;onClose:()=>void}){
+  const [scan,setScan]=useState<ReportScan|null>(null);
+  const [scanPhoto,setScanPhoto]=useState<File|null>(null);
+  const [scanVersion,setScanVersion]=useState("");
+  const reportTrip=useMemo(()=>scan?{...trip,scanReport:scan}:trip,[scan,trip]);
+  const canScan=trip.field==="mcl3"&&trip.source==="captain";
+  function makeText(report:ReportScan|null=scan){
+    const base=formatResearchPost(trip);
+    if(!report)return base;
+    const details=scanReportText(report);
+    const lines=base.split("\n");
+    if(report.fullCatch)lines[1]="船中総釣果："+report.total+"匹";
+    if(details)lines.splice(2,0,details);
+    return lines.join("\n");
+  }
   const [text,setText]=useState(()=>formatResearchPost(trip));
   const [message,setMessage]=useState("");
   useEffect(()=>{document.getElementById("research-post")?.scrollIntoView({behavior:"smooth",block:"start"});},[]);
   async function copy(){try{await navigator.clipboard.writeText(text);setMessage("投稿文をコピーしました。SNSに貼り付けて編集できます。");}catch{setMessage("コピーできませんでした。投稿文を選択してコピーしてください。");}}
   return <section id="research-post" className={cardClass+" scroll-mt-24"}><div className="flex items-center justify-between gap-2"><h2 className="text-xl font-black">SNS用 釣果ダイジェスト</h2><button type="button" className="text-sm font-bold text-water underline" onClick={onClose}>閉じる</button></div>
     <p className="mt-2 text-xs text-slate-600">保存済みの実数から作成した投稿文です。必要に応じて編集してください。自動投稿は行いません。</p>
+    {canScan&&<CatchScanPanel trip={trip} userId={userId} onSaved={(report,file,savedAt)=>{setScan(report);setScanPhoto(file);setScanVersion(savedAt);setText(makeText(report));}}/>}
     <textarea aria-label="SNS投稿文" rows={7} className={inputClass+" mt-3 text-sm leading-relaxed"} value={text} onChange={e=>{setText(e.target.value);setMessage("");}}/>
-    <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!text.trim()} className={buttonClass} onClick={()=>void copy()}>投稿文をコピー</button><button type="button" className={secondaryClass} onClick={()=>{setText(formatResearchPost(trip));setMessage("");}}>記録から作り直す</button></div>
+    <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!text.trim()} className={buttonClass} onClick={()=>void copy()}>投稿文をコピー</button><button type="button" className={secondaryClass} onClick={()=>{setText(makeText());setMessage("");}}>記録から作り直す</button></div>
     {message&&<p aria-live="polite" className="mt-2 text-sm text-water">{message}</p>}
-    <TripReportImageEditor trip={trip} userId={userId} photos={photos} loading={loading} error={error}/>
+    <TripReportImageEditor key={scanVersion} trip={reportTrip} userId={userId} photos={photos} loading={loading} error={error} scanPhoto={scanPhoto}/>
   </section>;
 }
+

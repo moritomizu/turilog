@@ -1,6 +1,6 @@
 "use client";
-import { RESEARCH_FIELDS, SLOT_LABELS, type TripInput } from "./catchResearch";
-import { REPORT_FORMATS, fitPhoto, reportDisplayMetrics, reportLayout, type ReportFormat, type ReportTemplate, type ReportFit, type ReportMetricId } from "./catchResearchPhoto";
+import { RESEARCH_FIELDS, SLOT_LABELS } from "./catchResearch";
+import { REPORT_FORMATS, fitPhoto, reportDisplayMetrics, reportLayout, type ReportFormat, type ReportTemplate, type ReportFit, type ReportMetricId, type ReportTrip } from "./catchResearchPhoto";
 
 const font='system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
 const numberFont='"Helvetica Neue Condensed Bold", "HelveticaNeue-CondensedBold", "Arial Narrow", "Bebas Neue", '+font;
@@ -15,7 +15,7 @@ function loadImage(src:string):Promise<HTMLImageElement> {
     img.src=src;
   });
 }
-export async function renderTripReport(trip:TripInput, photo:Blob|null, template:ReportTemplate, format:ReportFormat, fit:ReportFit, selected:readonly ReportMetricId[], anglerCount:number|null=null):Promise<Blob>{
+export async function renderTripReport(trip:ReportTrip, photo:Blob|null, template:ReportTemplate, format:ReportFormat, fit:ReportFit, selected:readonly ReportMetricId[], anglerCount:number|null=null):Promise<Blob>{
   if(!photo && template!=="data") throw new Error("代表写真を選択してください。");
   const {width:w,height:h}=REPORT_FORMATS[format], c=document.createElement("canvas");
   c.width=w;c.height=h;
@@ -66,7 +66,7 @@ export async function renderTripReport(trip:TripInput, photo:Blob|null, template
   ctx.fillStyle=accent;ctx.fillRect(pad,top+2,45,5);
   text(trip.source==="captain"?"船名":"フィールド",pad,top+14,25,inner,soft,700);
   text(field.label,pad,top+49,83,inner,white,900,true);
-  text(trip.date.replaceAll("-",".")+"  /  "+SLOT_LABELS[trip.slot]+"  /  "+field.fish,pad,top+146,27,inner,soft,600);
+  text(trip.date.replaceAll("-",".")+"  /  "+SLOT_LABELS[trip.slot]+"  /  "+(trip.scanReport?.fullCatch?"全魚種":field.fish),pad,top+146,27,inner,soft,600);
   if(metrics.length){
     const gap=54,cols=metrics.length===1?1:2,cw=(inner-(cols-1)*gap)/cols;
     for(let i=0;i<metrics.length;i++){
@@ -109,3 +109,4 @@ export async function renderTripReport(trip:TripInput, photo:Blob|null, template
   }
   return new Promise((resolve,reject)=>c.toBlob(blob=>blob?resolve(blob):reject(new Error("PNGを作成できません。")),"image/png"));
 }
+

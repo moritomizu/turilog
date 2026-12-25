@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getFirebaseAuth } from "@/lib/firebase";
-import type { TripInput } from "@/lib/catchResearch";
-import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, reportMetricOptions, defaultReportMetricIds, reportAnglerCount, MAX_REPORT_ANGLERS, MAX_REPORT_METRICS, type ReportMetricId, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit } from "@/lib/catchResearchPhoto";
+import { MAX_REPORT_PHOTO_BYTES, REPORT_IMAGE_TYPES, photosForTrip, reportMetricOptions, defaultReportMetricIds, reportAnglerCount, MAX_REPORT_ANGLERS, MAX_REPORT_METRICS, type ReportMetricId, type ResearchPhotoCandidate, type ReportTemplate, type ReportFormat, type ReportFit, type ReportTrip } from "@/lib/catchResearchPhoto";
 import { renderTripReport } from "@/lib/catchResearchImage";
 
 type Choice={kind:"existing";id:string;serial:number}|{kind:"local";file:File;serial:number}|{kind:"none";serial:number};
@@ -12,16 +11,16 @@ const templates = [{value:"simple",label:"SIMPLE",description:"写真を主役�
 const formats = [{value:"feed",label:"縦長 4:5"},{value:"square",label:"正方形 1:1"},{value:"story",label:"ストーリー 9:16"}] as const;
 const option=(selected:boolean)=>"rounded-lg border px-3 py-2 min-h-[44px] text-sm font-bold "+(selected?"border-teal-700 bg-teal-50 text-teal-900 ring-1 ring-teal-700":"border-slate-200 bg-white text-slate-700");
 const action="rounded-lg border border-teal-700 px-3 py-3 text-sm font-bold text-teal-800";
-export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:TripInput;userId:string;photos:ResearchPhotoCandidate[];loading:boolean;error:string}){
+export function TripReportImageEditor({trip,userId,photos,loading,error,scanPhoto}:{trip:ReportTrip;userId:string;photos:ResearchPhotoCandidate[];loading:boolean;error:string;scanPhoto?:File|null}){
   const matching=useMemo(()=>photosForTrip(photos,trip),[photos,trip]);
   const serial=useRef(0),input=useRef<HTMLInputElement>(null);
-  const [choice,setChoice]=useState<Choice|null>(null);
+  const [choice,setChoice]=useState<Choice|null>(()=>scanPhoto?{kind:"local",file:scanPhoto,serial:++serial.current}:null);
   const [loaded,setLoaded]=useState<Loaded|null>(null);
-  const [template,setTemplate]=useState<ReportTemplate>("catch");
+  const [template,setTemplate]=useState<ReportTemplate>(scanPhoto||trip.scanReport?.species.length?"data":"catch");
   const [format,setFormat]=useState<ReportFormat>("feed");
-  const [fit,setFit]=useState<ReportFit>("cover");
-  const [metricIds,setMetricIds]=useState<ReportMetricId[]>(()=>defaultReportMetricIds(trip));
-  const [anglerInput,setAnglerInput]=useState("");
+  const [fit,setFit]=useState<ReportFit>(scanPhoto?"contain":"cover");
+  const [metricIds,setMetricIds]=useState<ReportMetricId[]>(()=>trip.scanReport?.species.length?["total",...trip.scanReport.species.slice(0,2).map(s=>("species:"+s.name) as ReportMetricId),...(trip.scanReport.leader?["leader" as const]:[])]:defaultReportMetricIds(trip));
+  const [anglerInput,setAnglerInput]=useState(trip.scanReport?.anglers==null?"":String(trip.scanReport.anglers));
   const anglerCount=trip.source==="captain"?reportAnglerCount(anglerInput):null;
   const invalidAnglers=anglerInput.trim()!==""&&anglerCount===null;
   const availableMetrics=useMemo(()=>reportMetricOptions(trip,anglerCount),[trip,anglerCount]);
@@ -112,7 +111,7 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
             <button type="button" className={option(choice?.kind==="local")} onClick={()=>input.current?.click()}>端末から写真を選ぶ</button>
             <button type="button" className={option(choice?.kind==="none")} onClick={()=>{setTemplate("data");choose({kind:"none",serial:++serial.current});}}>写真なし・データのみ</button>
           </div>
-          {choice?.kind==="local"&&<p className="mt-2 break-all text-xs text-slate-600">選択中：{choice.file.name}（端末内で使用・アップロードなし）</p>}
+          {choice?.kind==="local"&&<p className="mt-2 break-all text-xs text-slate-600">選択中：{choice.file.name}（画像作成は端末内で処理）</p>}
           {photoError&&<p role="alert" className="mt-2 text-sm text-rose-700">{photoError}</p>}
         </div>
         <div><p className="text-sm font-bold">テンプレート</p><div className="mt-2 grid grid-cols-3 gap-2">
@@ -123,7 +122,7 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
           {trip.source==="captain"&&<div className="mb-3 rounded-lg bg-foam p-3">
             <label className="block text-sm font-bold" htmlFor="report-angler-count">実際に釣りをした人数（名）</label>
             <input id="report-angler-count" type="number" min={1} max={MAX_REPORT_ANGLERS} step={1} inputMode="numeric" value={anglerInput} aria-invalid={invalidAnglers} aria-describedby="report-angler-hint" placeholder="例：6" className="mt-2 w-full rounded border border-teal-200 bg-white px-3 py-2 text-sm text-ink" onChange={e=>updateAnglers(e.target.value)}/>
-            <p id="report-angler-hint" className="mt-1.5 text-xs leading-relaxed text-slate-600">船中総釣果に含まれる実釣者全員の人数（釣果0匹の方も含む）。1人あたり＝船中総釣果 ÷ 人数。今回の画像作成用で、入力した人数は記録には保存されません。</p>
+            <p id="report-angler-hint" className="mt-1.5 text-xs leading-relaxed text-slate-600">船中総釣果に含まれる実釣者全員の人数（釣果0匹の方も含む）。1人あたり＝船中総釣果 ÷ 人数。{trip.scanReport?"AI CATCH SCANで保存された人数を初期表示しています。ここでの変更は画像作成用です。":"今回の画像作成用で、入力した人数は記録には保存されません。"}</p>
             {invalidAnglers&&<p role="alert" className="mt-1 text-xs text-rose-700">1〜{MAX_REPORT_ANGLERS}の整数で入力してください。</p>}
           </div>}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -156,3 +155,4 @@ export function TripReportImageEditor({trip,userId,photos,loading,error}:{trip:T
     </div>
   </div>;
 }
+
