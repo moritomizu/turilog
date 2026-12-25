@@ -14,7 +14,7 @@ import {
   updateProfile,
   type User
 } from "firebase/auth";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { Suspense, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getFirebaseAuth, getFirebaseDb, googleProvider, isFirebaseConfigured, missingFirebaseEnv } from "@/lib/firebase";
@@ -175,26 +175,32 @@ function LoginContent() {
 
   async function saveUserProfile(nextUser: User, overrideName?: string) {
     const acquisition = readAcquisition();
-    await setDoc(
-      doc(getFirebaseDb(), "users", nextUser.uid),
-      {
+    const db = getFirebaseDb();
+    const profileRef = doc(db, "users", nextUser.uid);
+    const registeredAt = nextUser.metadata.creationTime ? new Date(nextUser.metadata.creationTime) : null;
+    const lastLoginAt = nextUser.metadata.lastSignInTime ? new Date(nextUser.metadata.lastSignInTime) : null;
+    await runTransaction(db, async transaction => {
+      const previous = await transaction.get(profileRef);
+      transaction.set(profileRef, {
         uid: nextUser.uid,
         displayName: overrideName ?? nextUser.displayName,
         email: nextUser.email,
         avatarUrl: nextUser.photoURL ?? null,
         preferredLocale: locale,
         unitSystem: getDefaultUnitSystem(locale),
-        ...(acquisition ? { acquisition } : {}),
-        createdAt: serverTimestamp(),
+        ...(!previous.exists() && acquisition ? { acquisition } : {}),
+        ...(registeredAt && Number.isFinite(registeredAt.getTime())
+          ? { createdAt: registeredAt, authCreatedAt: registeredAt }
+          : !previous.exists() ? { createdAt: serverTimestamp() } : {}),
+        ...(lastLoginAt && Number.isFinite(lastLoginAt.getTime()) ? { lastLoginAt } : {}),
         termsAccepted: true,
         privacyAccepted: true,
         termsAcceptedAt: serverTimestamp(),
         privacyAcceptedAt: serverTimestamp(),
         termsVersion: TERMS_VERSION,
         privacyVersion: PRIVACY_VERSION
-      },
-      { merge: true }
-    );
+      }, { merge: true });
+    });
   }
 
   function goNext() {

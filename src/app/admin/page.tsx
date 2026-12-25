@@ -9,6 +9,12 @@ import { getUserProfile } from "@/lib/userProfiles";
 
 const adminLinks = [
   {
+    href: "/admin/growth",
+    title: "グロース分析",
+    body: "登録・釣果投稿の推移、ユーザー別利用状況と釣果記録を確認します。",
+    label: "分析を見る"
+  },
+  {
     href: "/admin/users",
     title: "ユーザー機能付与",
     body: "Premium・Organizer・Group Pro機能とCatch Intelligenceの実証実験参加権限を個別に付与・解除します。",

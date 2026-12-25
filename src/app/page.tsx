@@ -301,10 +301,10 @@ export default function Home() {
         {isAdmin ? (
           <footer className="mt-5 rounded border border-slate-200 bg-white p-4 shadow-soft">
             <p className="text-xs font-black text-slate-500">ADMIN</p>
-            <Link href="/admin" className="tap-target mt-2 flex items-center justify-between gap-3 rounded bg-slate-900 px-4 py-3 text-sm font-black text-white">
+            <a href="/ja/admin" className="tap-target mt-2 flex items-center justify-between gap-3 rounded bg-slate-900 px-4 py-3 text-sm font-black text-white">
               <span>管理者画面TOP</span>
               <span aria-hidden="true">→</span>
-            </Link>
+            </a>
           </footer>
         ) : null}
       </section>

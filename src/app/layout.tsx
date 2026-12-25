@@ -4,7 +4,8 @@ import { AppTabBar } from "@/components/AppTabBar";
 import { ClientIntlProvider } from "@/components/ClientIntlProvider";
 import { APP_NAME, APP_NAME_JA, APP_SEO_DESCRIPTION, APP_SEO_TITLE } from "@/lib/brand";
 import { createPageMetadata, getSiteUrl } from "@/lib/metadata";
-import { getServerLocale } from "@/lib/serverLocale";
+import { getServerLocale, getServerPathname } from "@/lib/serverLocale";
+import { stripLocaleFromPathname } from "@/lib/i18n";
 import "./globals.css";
 
 export function generateMetadata(): Metadata {
@@ -68,11 +69,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = getServerLocale();
+  const path = stripLocaleFromPathname(getServerPathname());
+  const admin = path === "/admin" || path.startsWith("/admin/");
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        <script src="https://analytics.ahrefs.com/analytics.js" data-key="cJZ2ML3DPpFOZkZrRe5pyA" async />
+        {!admin && <script src="https://analytics.ahrefs.com/analytics.js" data-key="cJZ2ML3DPpFOZkZrRe5pyA" async />}
       </head>
       <body className="min-h-screen bg-foam text-ink">
         <ClientIntlProvider locale={locale}>

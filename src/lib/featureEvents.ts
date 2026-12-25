@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, getDocs, limit, query, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, getDocs, limit, orderBy, query, serverTimestamp } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase";
 import { getUserPlan } from "@/lib/features";
 import type { FeatureEvent, FeatureEventType, FeatureKey } from "@/types";
@@ -36,7 +36,7 @@ export function logFeatureAttempt(userId: string, featureKey: FeatureKey, metada
 }
 
 export async function getRecentFeatureEvents(maxCount = 200) {
-  const snapshot = await getDocs(query(collection(getFirebaseDb(), "featureEvents"), limit(maxCount)));
+  const snapshot = await getDocs(query(collection(getFirebaseDb(), "featureEvents"), orderBy("createdAt", "desc"), limit(maxCount)));
   return snapshot.docs
     .map((docSnapshot) => normalizeFeatureEvent(docSnapshot.id, docSnapshot.data()))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
