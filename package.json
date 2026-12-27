@@ -13,7 +13,8 @@
     "check:taxonomy": "node scripts/check-taxonomy-cleanup.mjs",
     "lint": "next lint",
     "test:growth": "node scripts/test-growth-analytics.mjs",
-    "test:growth-campaigns": "node scripts/test-growth-campaigns.mjs"
+    "test:growth-campaigns": "node scripts/test-growth-campaigns.mjs",
+    "test:push-worker": "node scripts/test-push-worker.mjs"
   },
   "dependencies": {
     "@googlemaps/js-api-loader": "^1.16.8",

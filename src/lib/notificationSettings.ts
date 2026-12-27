@@ -46,6 +46,13 @@ export async function requestPushToken() {
   }
 
   const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  // A freshly installed PWA can return a registration before its worker activates.
+  // Wait for the active worker before requesting the FCM token.
+  const activatedBy = Date.now() + 10000;
+  while (registration.active?.state !== "activated") {
+    if (Date.now() >= activatedBy) throw new Error("通知の受信処理が起動しませんでした。PWAを開き直してください。");
+    await new Promise(resolve => window.setTimeout(resolve, 100));
+  }
   const messaging = await getFirebaseMessaging();
   const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
   if (!token) throw new Error("通知トークンを取得できませんでした。");

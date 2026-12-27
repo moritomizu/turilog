@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
 import { growthRequest } from "@/lib/growthInboxClient";
+import { DEVICE_LABELS, type DeviceKind } from "@/lib/pushDeviceDiagnostics";
 import { DESTINATIONS, SEGMENTS, type CampaignDraft } from "@/lib/growthCampaigns";
 
 type Counts = { matched: number; optedIn: number; cooling: number; available: number; inbox: number; push: number };
 type History = { id: string; title: string; segment: string; test: boolean; createdAt: string; state: string; target: number; inbox: number; pushAccepted: number; pushFailed: number; pushUnknown: number; read: number; clicked: number; pushOpened: number; posted: number | null; matured: boolean };
 type Overview = { preview: boolean; canSendLive: boolean; maxBatch: number; profiles: number; legacyPush: number; inboxOpted: number; pushOpted: number; segments: (Counts & { id: string })[]; history: History[] };
-type Preview = Counts & { challenge: string; canSend: boolean };
+type Preview = Counts & { challenge: string; canSend: boolean; testDevice?: { kind: DeviceKind; registeredAt: string | null } | null };
 type Result = { id: string; inbox: number; pushAccepted: number; pushFailed: number; skipped: number; target: number; incomplete: boolean };
 const endpoint = "/api/admin/growth-campaigns";
 const card = "rounded-lg border border-teal-100 bg-white p-4 shadow-soft sm:p-5";
@@ -110,6 +111,7 @@ function Campaigns() {
               <h3 className="font-black">配信前確認</h3>
               <dl className="grid grid-cols-2 gap-2 text-sm"><dt>セグメント該当</dt><dd className="text-right font-black">{preview.matched}人</dd><dt>受信同意済</dt><dd className="text-right font-black">{preview.optedIn}人</dd><dt>配信間隔で除外</dt><dd className="text-right font-black">{preview.cooling}人</dd><dt>配信可能</dt><dd className="text-right font-black">{preview.available}人</dd><dt>今回のアプリ内通知</dt><dd className="text-right text-lg font-black text-water">{preview.inbox}人</dd><dt>うちPush候補</dt><dd className="text-right text-lg font-black text-water">{preview.push}人</dd></dl>
               {draft.test && <p className="text-xs font-black text-amber-800">あなた自身にのみテスト通知を登録します。</p>}
+              {draft.test && draft.push && preview.push > 0 && <div className="rounded bg-white p-2 text-xs font-bold"><p>Push登録先：{preview.testDevice ? DEVICE_LABELS[preview.testDevice.kind] : "未確認（スマホPWAから再登録してください）"}</p>{preview.testDevice?.registeredAt && <p className="mt-1 font-normal text-slate-600">{new Date(preview.testDevice.registeredAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}</p>}</div>}
               {preview.available > preview.inbox && <p className="text-xs font-bold text-amber-800">上限により今回の配信は{preview.inbox}人のみ。</p>}
               {draft.push && preview.push === 0 && <p className="text-xs font-bold text-amber-800">Push対象なし。{draft.test && "通知欄から自分の端末を登録してください。"}</p>}
               <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} className="h-5 w-5 accent-teal-700" />内容と対象人数を確認しました</label>

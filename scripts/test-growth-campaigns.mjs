@@ -111,11 +111,43 @@ await server.updatePrefs("b",{action:"inboxPreference",enabled:true},"fake");
 preview=await server.previewCampaign("fake","admin",liveDraft);
 await assert.rejects(()=>server.sendCampaign("fake","admin",liveDraft,preview.challenge),e=>e.status===409);
 const token="synthetic_token_1234567890";
-await server.updatePrefs("a",{action:"registerPush",token},"fake");
-assert.equal((await server.userInbox("a","fake")).push,true);
+const subscriptionHash = "a".repeat(64);
+await server.updatePrefs("a",{action:"registerPush",token,deviceKind:"iosPwa",subscriptionHash},"fake");
+let aInbox = await server.userInbox("a","fake");
+assert.equal(aInbox.push,true);
+assert.equal(aInbox.registeredDevice.kind,"iosPwa");
+assert.equal(aInbox.registeredDevice.subscriptionHash,subscriptionHash);
+assert.ok(aInbox.registeredDevice.registeredAt);
+assert.equal(JSON.stringify(aInbox).includes(token),false);
+assert.equal((await server.userInbox("a","fake",true)).registeredDevice,null);
 await assert.rejects(()=>server.updatePrefs("b",{action:"registerPush",token},"fake"),e=>e.status===400);
 await server.updatePrefs("a",{action:"disablePush"},"fake");
 assert.equal((await server.userInbox("a","fake")).push,false);
+assert.equal((await server.userInbox("a","fake")).registeredDevice,null);
+// Preview Push is synthetic; validate exact device label and payload without sending any network traffic.
+process.env.VERCEL_ENV="preview";
+process.env.FIREBASE_PROJECT_ID="test-project";
+await server.updatePrefs("admin",{action:"inboxPreference",enabled:true},"fake");
+await server.updatePrefs("admin",{action:"registerPush",token,deviceKind:"iosPwa",subscriptionHash},"fake");
+const pushDraft={...testDraft,push:true};
+const pushPreview=await server.previewCampaign("fake","admin",pushDraft);
+assert.equal(pushPreview.push,1);
+assert.equal(pushPreview.testDevice.kind,"iosPwa");
+assert.ok(pushPreview.testDevice.registeredAt);
+assert.equal(JSON.stringify(pushPreview).includes(subscriptionHash),false);
+const originalFetch = globalThis.fetch;
+let requestPayload;
+globalThis.fetch=async(url,options)=>{requestPayload=JSON.parse(options.body);return {ok:true};};
+try {
+  const pushResult=await server.sendCampaign("fake","admin",pushDraft,pushPreview.challenge);
+  assert.equal(pushResult.pushAccepted,1);
+  assert.equal(requestPayload.message.token,token);
+  assert.equal(requestPayload.message.data.category,"growthMarketing");
+  assert.equal(requestPayload.message.data.title,"【テスト】テスト");
+  assert.equal(requestPayload.message.data.body,"テスト本文");
+  assert.equal(requestPayload.message.webpush.headers.TTL,"300");
+  assert.equal(requestPayload.message.webpush.headers.Urgency,"high");
+} finally {globalThis.fetch=originalFetch;}
 // Source invariants: neither private collection is opened in Firestore rules.
 assert.ok(readFileSync(new URL("../firestore.rules",import.meta.url),"utf8").includes("allow read, write: if false;"));
 console.log("Growth campaign tests passed: segments, consent, safe destinations, signed confirmation, preview isolation, permissions, ownership, clicks, post window, cooldown, duplicate guard, push opt-in.");

@@ -78,7 +78,9 @@ export async function previewCampaign(accessToken: string, requesterUid: string,
   const ctx = await loadContext(accessToken, true);
   const selected = audience(ctx, draft, requesterUid);
   const payload = JSON.stringify({ id: crypto.randomUUID(), expire: Date.now() + 5 * 60_000, uid: requesterUid, env: collections().campaigns, draft, fingerprint: fingerprint(selected.members) });
-  return { ...counts(selected), challenge: Buffer.from(payload).toString("base64url") + "." + signature(payload), canSend: draft.test || canSendLive(requesterUid) };
+  const ownPrefs = draft.test ? await getFirestoreDocument(`${collections().prefs}/${encodeURIComponent(requesterUid)}`, accessToken) : null;
+  const ownDevice = deviceMetadata(ownPrefs);
+  return { ...counts(selected), testDevice: draft.test && selected.members[0]?.pushToken && prefsFrom(ownPrefs).token === selected.members[0].pushToken && ownDevice ? { kind: ownDevice.kind, registeredAt: ownDevice.registeredAt } : null, challenge: Buffer.from(payload).toString("base64url") + "." + signature(payload), canSend: draft.test || canSendLive(requesterUid) };
 }
 function verifyChallenge(challenge: unknown, uid: string, draft: CampaignDraft) {
   if (typeof challenge !== "string" || challenge.length > 4000) throw safeError("配信前の確認をやり直してください。", 400);
@@ -122,11 +124,12 @@ async function pushMessage(token: string, title: string, body: string, id: strin
   const project = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   if (!project) throw new Error("Missing project");
   const url = "/ja/notifications?item=" + id + "&from=push";
+  const displayTitle = (test ? "【テスト】" : "") + title;
   const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(project)}/messages:send`, {
     method: "POST", signal: AbortSignal.timeout(7500), headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ message: { token, notification: { title: (test ? "【テスト】" : "") + title, body },
-      webpush: { notification: { icon: "/icons/tsurilog-icon.png", badge: "/icons/tsurilog-icon.png" }, headers: { TTL: "86400" } },
-      data: { url, category: "growthMarketing" } } })
+    body: JSON.stringify({ message: { token, notification: { title: displayTitle, body },
+      webpush: { notification: { icon: "/icons/tsurilog-icon.png", badge: "/icons/tsurilog-icon.png" }, headers: { TTL: test ? "300" : "86400", Urgency: "high" } },
+      data: { url, category: "growthMarketing", title: displayTitle, body } } })
   });
   if (!response.ok) throw Object.assign(new Error("FCM rejected"), { rejected: true });
 }
@@ -196,17 +199,26 @@ export async function userInbox(uid: string, accessToken: string, summary = fals
   const prefs = prefsFrom(prefDoc);
   const owner = prefs.token ? await getFirestoreDocument(`${c.owners}/${digest(prefs.token)}`, accessToken) : null;
   const items = result.map(inboxProjection).filter((r): r is InboxItem => r !== null).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  const push = prefs.push && owner?.uid === uid;
   return { unread: items.filter(r => !r.readAt).length, items: summary ? [] : items, inbox: prefs.inbox,
-    push: prefs.push && owner?.uid === uid, legacyEnabled: profile?.notificationEnabled === true, preview: !productionCampaigns() };
+    push, legacyEnabled: profile?.notificationEnabled === true, preview: !productionCampaigns(),
+    registeredDevice: !summary && push ? deviceMetadata(prefDoc) : null };
+}
+const DEVICE_KINDS = ["iosPwa", "iosBrowser", "androidPwa", "androidBrowser", "desktopPwa", "browser"] as const;
+function deviceMetadata(data: Record<string, unknown> | null) {
+  const kind = DEVICE_KINDS.find(k => k === data?.deviceKind);
+  return kind && typeof data?.subscriptionHash === "string" && /^[a-f0-9]{64}$/.test(data.subscriptionHash)
+    ? { kind, subscriptionHash: data.subscriptionHash, registeredAt: typeof data.deviceRegisteredAt === "string" ? data.deviceRegisteredAt : null } : null;
 }
 export async function updatePrefs(uid: string, input: Record<string, unknown>, accessToken: string) {
   const c = collections();
   const path = `${c.prefs}/${encodeURIComponent(uid)}`;
   const updatedAt = new Date().toISOString();
   if (input.action === "inboxPreference" && typeof input.enabled === "boolean") {
-    await patchFirestoreDocument(path, input.enabled ? { inbox: true, updatedAt } : { inbox: false, push: false, token: null, updatedAt }, accessToken);
+    await patchFirestoreDocument(path, input.enabled ? { inbox: true, updatedAt } : { inbox: false, push: false, token: null, deviceKind: null, subscriptionHash: null, deviceRegisteredAt: null, updatedAt }, accessToken);
   } else if (input.action === "disablePush") {
-    await patchFirestoreDocument(path, { push: false, token: null, updatedAt }, accessToken);
+    const current = await getFirestoreDocument(path, accessToken);
+    if (current?.push === true || typeof current?.token === "string") await patchFirestoreDocument(path, { push: false, token: null, deviceKind: null, subscriptionHash: null, deviceRegisteredAt: null, updatedAt }, accessToken);
   } else if (input.action === "registerPush" && typeof input.token === "string" && /^[A-Za-z0-9_.:\-]{20,4096}$/.test(input.token)) {
     const profile = await getFirestoreDocument(`users/${encodeURIComponent(uid)}`, accessToken);
     if (!profile || (productionCampaigns() && profile.notificationEnabled !== true)) throw safeError("先に通常のプッシュ通知を有効にしてください。", 400);
@@ -214,7 +226,9 @@ export async function updatePrefs(uid: string, input: Record<string, unknown>, a
     if (!prefs.inbox) throw safeError("まずアプリ内の利用ヒントを有効にしてください。", 400);
     // One currently opted-in device per account; last registration owns the token.
     await patchFirestoreDocument(`${c.owners}/${digest(input.token)}`, { uid, updatedAt }, accessToken);
-    await patchFirestoreDocument(path, { push: true, token: input.token, updatedAt }, accessToken);
+    const kind = DEVICE_KINDS.find(k => k === input.deviceKind);
+    const subscriptionHash = typeof input.subscriptionHash === "string" && /^[a-f0-9]{64}$/.test(input.subscriptionHash) ? input.subscriptionHash : null;
+    await patchFirestoreDocument(path, { push: true, token: input.token, deviceKind: kind ?? null, subscriptionHash, deviceRegisteredAt: updatedAt, updatedAt }, accessToken);
   } else throw safeError("設定内容が正しくありません。", 400);
 }
 export async function markItem(uid: string, id: string, action: string, accessToken: string) {
