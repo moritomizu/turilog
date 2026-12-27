@@ -16,6 +16,7 @@ import { getUserProfile } from "@/lib/userProfiles";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { FishingAppJsonLd } from "@/components/landing/FishingAppJsonLd";
 import { APP_PWA_DESCRIPTION, APP_SEO_DESCRIPTION, APP_SEO_TITLE } from "@/lib/brand";
+import { GrowthInboxBell } from "@/components/GrowthInboxBell";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { TsuriLogLogo } from "@/components/TsuriLogLogo";
 import type { Catch, GroupCatchComment } from "@/types";
@@ -25,6 +26,7 @@ const links = [
   { href: "/tournaments", label: "釣り大会", body: "大会に参加してランキングを競う" },
   { href: "/groups", label: "グループ", body: "釣り仲間と釣果・ランキング・マップを共有" },
   { href: "/ai-report", label: "AIレポートβ", body: "釣果傾向から次回釣行のヒントを作成" },
+  { href: "/notifications", label: "お知らせ", body: "利用ヒントと受信設定を確認" },
   { href: "/settings/notifications", label: "通知設定", body: "大会・グループ・AIレポートの通知を管理" },
   { href: "/plans", label: "プラン", body: "準備中の便利機能と候補プランを見る" }
 ];
@@ -192,9 +194,10 @@ export default function Home() {
       <section className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between gap-4 py-3">
           <TsuriLogLogo className="h-9 w-32 max-w-[34vw] sm:h-[3.6rem] sm:w-[13.2rem] sm:max-w-[48vw]" />
+          <div className="flex items-center gap-2"><GrowthInboxBell />
           <Link href={user ? "/profile" : "/login"} aria-label="プロフィール設定" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-100 bg-white text-base font-black text-water shadow-soft">
             {profileAvatarUrl ? <img src={profileAvatarUrl} alt="" className="h-full w-full object-cover" /> : user ? getInitial(user.displayName ?? user.email) : "人"}
-          </Link>
+          </Link></div>
         </div>
 
         <PwaInstallBanner userId={user.uid} />

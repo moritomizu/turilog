@@ -20,10 +20,11 @@ async function projectedCollection(collectionId: string, fields: string[], limit
   return rows;
 }
 
-export async function getGrowthData(accessToken: string) {
+export async function getGrowthData(accessToken: string, fresh = false) {
   // Authorization MUST be checked by the caller even on cache hits. No raw photos,
   // coordinates, tokens, private notes or catch-research data enter this cache.
-  if (cached && Date.now() - cached.loadedAt < CACHE_MS) return cached;
+  if (!fresh && cached && Date.now() - cached.loadedAt < CACHE_MS) return cached;
+  if (fresh && inflight) await inflight;
   if (inflight) return inflight;
   inflight = (async () => {
     const [users, catches] = await Promise.all([

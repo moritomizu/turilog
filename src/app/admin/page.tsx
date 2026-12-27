@@ -15,6 +15,12 @@ const adminLinks = [
     label: "分析を見る"
   },
   {
+    href: "/admin/growth-campaigns",
+    title: "グロース配信",
+    body: "利用ヒントの対象抽出、テスト配信、通知欄と配信効果を確認します。",
+    label: "PWA Growth"
+  },
+  {
     href: "/admin/users",
     title: "ユーザー機能付与",
     body: "Premium・Organizer・Group Pro機能とCatch Intelligenceの実証実験参加権限を個別に付与・解除します。",

@@ -1,7 +1,7 @@
 "use client";
 
 import { getToken } from "firebase/messaging";
-import { arrayUnion, doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { arrayUnion, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb, getFirebaseMessaging } from "@/lib/firebase";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 
@@ -32,7 +32,7 @@ export function getNotificationPermissionLabel() {
   return "未設定";
 }
 
-export async function enablePushNotifications(userId: string) {
+export async function requestPushToken() {
   if (typeof window === "undefined" || !("Notification" in window)) {
     throw new Error("このブラウザは通知に対応していません。");
   }
@@ -50,12 +50,19 @@ export async function enablePushNotifications(userId: string) {
   const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
   if (!token) throw new Error("通知トークンを取得できませんでした。");
 
+  return token;
+}
+
+export async function enablePushNotifications(userId: string) {
+  const token = await requestPushToken();
+  const existing = await getDoc(doc(getFirebaseDb(), "users", userId));
+  const preferences = existing.data()?.notificationPreferences;
   await setDoc(
     doc(getFirebaseDb(), "users", userId),
     {
       notificationEnabled: true,
       fcmTokens: arrayUnion(token),
-      notificationPreferences: defaultNotificationPreferences,
+      notificationPreferences: { ...defaultNotificationPreferences, ...preferences },
       notificationUpdatedAt: serverTimestamp()
     },
     { merge: true }

@@ -21,6 +21,7 @@ import { getFirebaseAuth, getFirebaseDb, googleProvider, isFirebaseConfigured, m
 import { getDefaultUnitSystem } from "@/lib/units";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 import { getLocaleFromPathname, localizePath } from "@/lib/i18n";
+import { growthRequest } from "@/lib/growthInboxClient";
 import { PageHeader } from "@/components/PageHeader";
 import { captureAcquisitionFromUrl, readAcquisition } from "@/lib/referralTracking";
 
@@ -227,7 +228,7 @@ function LoginContent() {
               <Link href={searchParams.get("next") ?? localizePath("/post", locale)} className="tap-target flex items-center justify-center rounded bg-water px-5 py-3 font-bold text-white">
                 {searchParams.get("next") ? t("backToInvite") : t("goPost")}
               </Link>
-              <button className="tap-target w-full rounded border border-slate-300 px-5 py-3 font-bold" onClick={() => signOut(getFirebaseAuth())}>
+              <button className="tap-target w-full rounded border border-slate-300 px-5 py-3 font-bold" onClick={async () => { await Promise.race([growthRequest("/api/growth-inbox", { action: "disablePush" }).catch(() => undefined), new Promise(resolve => window.setTimeout(resolve, 2000))]); await signOut(getFirebaseAuth()); }}>
                 {t("logout")}
               </button>
             </div>

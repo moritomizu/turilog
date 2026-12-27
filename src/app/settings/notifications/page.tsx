@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
@@ -104,6 +105,11 @@ function NotificationSettings({ userId }: { userId: string }) {
     <>
       <PageHeader title="通知設定" actionHref="/profile" actionLabel="プロフィール" />
       <main className="mx-auto max-w-xl space-y-4 px-4 py-5">
+        <section className="rounded border border-teal-100 bg-white p-4 shadow-soft">
+          <h2 className="font-black">利用ヒント・運営メッセージ</h2>
+          <p className="mt-1 text-sm leading-6 text-slate-600">釣果記録のヒントなどを受け取る設定は、重要通知とは別に管理できます。</p>
+          <Link href="/ja/notifications" className="mt-3 inline-block rounded bg-water px-4 py-2 text-sm font-bold text-white">お知らせ・利用ヒントの受信設定</Link>
+        </section>
         <section className="rounded border border-teal-100 bg-white p-5 shadow-soft">
           <p className="text-xs font-black text-water">PWA NOTIFICATION</p>
           <h1 className="mt-1 text-2xl font-black text-ink">通知設定</h1>
@@ -132,7 +138,7 @@ function NotificationSettings({ userId }: { userId: string }) {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-black text-ink">通知全体</h2>
-              <p className="mt-1 text-xs font-bold text-slate-500">OFFにすると、カテゴリ設定に関係なく通知を送りません。</p>
+              <p className="mt-1 text-xs font-bold text-slate-500">OFFにすると、すべてのプッシュ通知を停止します。アプリ内のお知らせは別設定です。</p>
             </div>
             <input type="checkbox" className="h-6 w-6" checked={enabled} onChange={(event) => handleEnabledChange(event.target.checked)} />
           </div>

@@ -70,12 +70,12 @@ export default function RootLayout({
 }>) {
   const locale = getServerLocale();
   const path = stripLocaleFromPathname(getServerPathname());
-  const admin = path === "/admin" || path.startsWith("/admin/");
+  const privatePath = path === "/admin" || path.startsWith("/admin/") || path === "/notifications";
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        {!admin && <script src="https://analytics.ahrefs.com/analytics.js" data-key="cJZ2ML3DPpFOZkZrRe5pyA" async />}
+        {!privatePath && <script src="https://analytics.ahrefs.com/analytics.js" data-key="cJZ2ML3DPpFOZkZrRe5pyA" async />}
       </head>
       <body className="min-h-screen bg-foam text-ink">
         <ClientIntlProvider locale={locale}>

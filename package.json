@@ -12,7 +12,8 @@
     "check:media-soft404": "node scripts/check-media-soft404.mjs",
     "check:taxonomy": "node scripts/check-taxonomy-cleanup.mjs",
     "lint": "next lint",
-    "test:growth": "node scripts/test-growth-analytics.mjs"
+    "test:growth": "node scripts/test-growth-analytics.mjs",
+    "test:growth-campaigns": "node scripts/test-growth-campaigns.mjs"
   },
   "dependencies": {
     "@googlemaps/js-api-loader": "^1.16.8",
