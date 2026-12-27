@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/server/adminAccess";
 import type { NotificationCategory } from "@/types";
 
 export const runtime = "nodejs";
@@ -14,7 +15,9 @@ export async function POST(request: Request) {
     const requesterUid = await verifyFirebaseToken(requesterToken);
     const body = await request.json();
     const payload = normalizePayload(body);
-    const selfTest = payload.userId === requesterUid && !payload.groupId && !payload.tournamentId;
+    const selfTest = payload.userId === requesterUid && !payload.groupId && !payload.tournamentId && !payload.allUsers;
+    if (!selfTest && process.env.VERCEL_ENV !== "production") return NextResponse.json({ error: "プレビューでは自分宛てのテスト通知のみ利用できます。" }, { status: 403 });
+    if (payload.allUsers) await requireAdmin(request);
 
     if (!selfTest && !isAdminUser(requesterUid)) {
       return NextResponse.json({ error: "通知送信は管理者のみ利用できます。" }, { status: 403 });
@@ -60,7 +63,7 @@ function normalizePayload(value: Record<string, unknown>): NotificationPayload {
   const category = normalizeCategory(value.category);
   const title = typeof value.title === "string" && value.title.trim() ? value.title.trim() : "TSURILOGUE";
   const body = typeof value.body === "string" ? value.body.trim() : "";
-  const url = typeof value.url === "string" && value.url.startsWith("/") ? value.url : "/";
+  const url = typeof value.url === "string" && /^\/(?![\/\\])/.test(value.url) && !/[\\%]/.test(value.url) ? value.url : "/";
   const userId = typeof value.userId === "string" && value.userId.trim() ? value.userId.trim() : undefined;
   const groupId = typeof value.groupId === "string" && value.groupId.trim() ? value.groupId.trim() : undefined;
   const tournamentId = typeof value.tournamentId === "string" && value.tournamentId.trim() ? value.tournamentId.trim() : undefined;

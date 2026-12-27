@@ -83,6 +83,7 @@ function Growth() {
   return <>
     <PageHeader title="グロース分析" actionHref="/admin" actionLabel="管理TOP" />
     <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 text-ink dark:text-white">
+      <div className="flex justify-end"><Link href={localizePath("/admin/growth-campaigns", locale)} className={btn}>PWA Growth・配信管理</Link></div>
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="text-2xl font-black">Growth Intelligence</h1><p className={muted}>登録・釣果投稿からサービスの成長と定着を確認</p></div>

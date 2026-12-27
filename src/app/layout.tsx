@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { PwaPushWelcomeGate } from "@/components/PwaPushWelcomeGate";
 import { AppFooter } from "@/components/AppFooter";
 import { AppTabBar } from "@/components/AppTabBar";
 import { ClientIntlProvider } from "@/components/ClientIntlProvider";
@@ -70,18 +71,19 @@ export default function RootLayout({
 }>) {
   const locale = getServerLocale();
   const path = stripLocaleFromPathname(getServerPathname());
-  const admin = path === "/admin" || path.startsWith("/admin/");
+  const privatePath = path === "/admin" || path.startsWith("/admin/") || path === "/notifications";
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        {!admin && <script src="https://analytics.ahrefs.com/analytics.js" data-key="cJZ2ML3DPpFOZkZrRe5pyA" async />}
+        {!privatePath && <script src="https://analytics.ahrefs.com/analytics.js" data-key="cJZ2ML3DPpFOZkZrRe5pyA" async />}
       </head>
       <body className="min-h-screen bg-foam text-ink">
         <ClientIntlProvider locale={locale}>
           {children}
           <AppTabBar />
           <AppFooter />
+          <PwaPushWelcomeGate />
         </ClientIntlProvider>
       </body>
     </html>

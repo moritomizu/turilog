@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
@@ -98,6 +99,7 @@ function AdminNotifications({ userId }: { userId: string }) {
         <section className="rounded border border-teal-100 bg-white p-5 shadow-soft">
           <p className="text-xs font-black text-water">ADMIN NOTICE</p>
           <h1 className="mt-1 text-2xl font-black text-ink">運営からのお知らせ配信</h1>
+          <Link href="/ja/admin/growth-campaigns" className="mt-3 inline-block rounded bg-water px-4 py-2 text-sm font-bold text-white">利用促進の配信・テストはこちら（PWA Growth）</Link>
           <p className="mt-2 text-sm font-bold leading-6 text-slate-700">
             通知を有効にしていて、「運営からのお知らせ」を受け取る設定のユーザーへWeb Push通知を送信します。
           </p>

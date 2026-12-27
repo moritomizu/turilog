@@ -1,7 +1,7 @@
 "use client";
 
 import { getToken } from "firebase/messaging";
-import { arrayUnion, doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { arrayUnion, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb, getFirebaseMessaging } from "@/lib/firebase";
 import type { NotificationCategory, NotificationPreferences } from "@/types";
 
@@ -32,7 +32,7 @@ export function getNotificationPermissionLabel() {
   return "未設定";
 }
 
-export async function enablePushNotifications(userId: string) {
+export async function requestPushToken() {
   if (typeof window === "undefined" || !("Notification" in window)) {
     throw new Error("このブラウザは通知に対応していません。");
   }
@@ -46,16 +46,31 @@ export async function enablePushNotifications(userId: string) {
   }
 
   const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  // A freshly installed PWA can return a registration before its worker activates.
+  // Wait for the active worker before requesting the FCM token.
+  const activatedBy = Date.now() + 10000;
+  while (registration.active?.state !== "activated") {
+    if (Date.now() >= activatedBy) throw new Error("通知の受信処理が起動しませんでした。PWAを開き直してください。");
+    await new Promise(resolve => window.setTimeout(resolve, 100));
+  }
   const messaging = await getFirebaseMessaging();
   const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
   if (!token) throw new Error("通知トークンを取得できませんでした。");
 
+  return token;
+}
+
+export async function enablePushNotifications(userId: string) {
+  const token = await requestPushToken();
+  if (getFirebaseAuth().currentUser?.uid !== userId) throw new Error("アカウントが変わりました。");
+  const existing = await getDoc(doc(getFirebaseDb(), "users", userId));
+  const preferences = existing.data()?.notificationPreferences;
   await setDoc(
     doc(getFirebaseDb(), "users", userId),
     {
       notificationEnabled: true,
       fcmTokens: arrayUnion(token),
-      notificationPreferences: defaultNotificationPreferences,
+      notificationPreferences: { ...defaultNotificationPreferences, ...preferences },
       notificationUpdatedAt: serverTimestamp()
     },
     { merge: true }

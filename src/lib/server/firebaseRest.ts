@@ -46,7 +46,7 @@ export function getBearerToken(request: Request) {
   return match[1];
 }
 
-export async function getServiceAccountAccessToken(scope: "datastore" | "identitytoolkit" = "datastore") {
+export async function getServiceAccountAccessToken(scope: "datastore" | "identitytoolkit" | "firebase.messaging" = "datastore") {
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
   const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
   if (!clientEmail || !privateKey || !projectId) {
@@ -199,7 +199,7 @@ export async function createFirestoreDocumentOnce(path:string,data:Record<string
   const result=await response.json().catch(()=>({}));
   if(!response.ok){
     if(result.error?.status==="ALREADY_EXISTS"||result.error?.status==="FAILED_PRECONDITION")return false;
-    throw new Error("AI利用枠を確保できません。");
+    throw new Error("処理の予約に失敗しました。");
   }
   return true;
 }
