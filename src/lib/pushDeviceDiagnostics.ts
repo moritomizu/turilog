@@ -1,4 +1,5 @@
 "use client";
+import { isInstalledPwa } from "./pwaPushWelcomeRules";
 
 export type DeviceKind = "iosPwa" | "iosBrowser" | "androidPwa" | "androidBrowser" | "desktopPwa" | "browser";
 export type LocalPushState = { kind: DeviceKind; permission: NotificationPermission | "unsupported"; active: boolean; subscriptionHash: string | null; checked: boolean };
@@ -10,7 +11,7 @@ export const DEVICE_LABELS: Record<DeviceKind, string> = {
 };
 export function detectDeviceKind(): DeviceKind {
   const ua = navigator.userAgent;
-  const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const standalone = isInstalledPwa();
   const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
   if (ios) return standalone ? "iosPwa" : "iosBrowser";
   if (/Android/i.test(ua)) return standalone ? "androidPwa" : "androidBrowser";

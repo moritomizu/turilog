@@ -1,13 +1,16 @@
 "use client";
-import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
+import { canPreviewPushWelcome, isInstalledPwa } from "@/lib/pwaPushWelcomeRules";
 import { PageHeader } from "@/components/PageHeader";
 import { activateGrowthPushDevice, getInbox, markInbox, updateInbox, type InboxState } from "@/lib/growthInboxClient";
 import { getLocaleFromPathname, localizePath } from "@/lib/i18n";
 import { DESTINATIONS, validDeliveryId } from "@/lib/growthCampaigns";
 import { DEVICE_LABELS, inspectLocalPush, getLocalPushReceipt, localPushDisplayTest, type LocalPushState, type PushReceipt } from "@/lib/pushDeviceDiagnostics";
+
+const PushWelcomeCard = dynamic(() => import("@/components/PwaPushWelcome").then(mod => mod.PushWelcomeCard), { ssr: false });
 
 export default function NotificationsPage() {
   return <AuthGate skipOnboardingCheck>{user => <Inbox key={user.uid} uid={user.uid} />}</AuthGate>;
@@ -24,6 +27,7 @@ function Inbox({ uid }: { uid: string }) {
   const [device, setDevice] = useState<LocalPushState | null>(null);
   const [receipt, setReceipt] = useState<PushReceipt | null>(null);
   const [diagMessage, setDiagMessage] = useState("");
+  const [welcomePreview, setWelcomePreview] = useState<{ registrationAllowed: boolean } | null>(null);
   const handled = useRef(false);
   async function refresh() {
     try { setData(await getInbox()); setError(""); }
@@ -103,7 +107,12 @@ function Inbox({ uid }: { uid: string }) {
           {data && <span className="shrink-0 rounded-full bg-foam px-3 py-1 text-xs font-black text-water">{data.unread}{en ? " unread" : "件 未読"}</span>}
         </div>
         <p className="mt-2 text-sm leading-6 text-slate-600">{en ? "Receive useful tips for logging and enjoying your catches. You choose whether to receive them." : "釣果記録のヒントや便利な機能をご案内します。受け取るかどうかはいつでも変更できます。"}</p>
-        {data?.preview && <p className="mt-2 text-xs font-bold text-amber-700">プレビュー環境のテスト通知のみ表示しています。</p>}
+        {data && canPreviewPushWelcome(data.preview) && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-xs font-bold text-amber-800">{en ? "Preview environment • test notifications only" : "プレビュー環境・テスト通知のみ"}</p>
+          <h2 className="mt-2 font-black text-ink">{en ? "First-login notification setup" : "初回ログイン時の通知案内"}</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-700">{en ? "Review the welcome screen even if this device is already registered. From a browser, you can review the layout without changing settings." : "登録済みの端末でも初回案内を確認できます。通常のブラウザでも設定を変えずに画面を確認できます。"}</p>
+          <button type="button" disabled={busy} onClick={() => setWelcomePreview({ registrationAllowed: isInstalledPwa() })} className="tap-target mt-3 w-full rounded-lg bg-water px-4 py-3 text-sm font-black text-white disabled:opacity-40">{en ? "Preview first-login prompt" : "初回ログイン案内をプレビュー"}</button>
+        </div>}
       </section>
       {error && <p role="alert" className="rounded bg-rose-50 p-3 text-sm font-bold text-rose-800">{error}</p>}
       {!ready && <p className="p-4 text-sm text-slate-500">{en ? "Loading…" : "読み込み中…"}</p>}
@@ -136,7 +145,6 @@ function Inbox({ uid }: { uid: string }) {
                 <button onClick={() => { void refreshDevice(); void refresh(); }} disabled={busy} className="tap-target rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water">{en ? "Refresh diagnostics" : "診断を更新"}</button>
                 <button onClick={() => void testDeviceDisplay()} disabled={busy || device?.permission !== "granted" || !device?.active} className="tap-target rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water disabled:opacity-40">{en ? "Local display test" : "端末表示テスト（FCMなし）"}</button>
               </div>
-              {data.preview && device?.kind.endsWith("Pwa") && <button disabled={busy} type="button" onClick={() => window.dispatchEvent(new Event("growth-push-welcome-preview"))} className="mt-3 block rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water">{en ? "Preview first-login prompt" : "初回ログイン案内をプレビュー"}</button>}
               {diagMessage && <p role="status" className="mt-2 text-xs font-bold">{diagMessage}</p>}
               <p className="mt-2 text-xs text-slate-500">{en ? "Local diagnostic only. Display completion is not proof of visibility." : "端末内の診断です。受信・表示要求の記録は通知が目に見えたことを保証するものではありません。旧版での受信記録はありません。"}</p>
             </div>
@@ -164,5 +172,6 @@ function Inbox({ uid }: { uid: string }) {
         </section>
       </>}
     </main>
+    {data?.preview && welcomePreview && <PushWelcomeCard offer={{ uid, setup: data }} manualPreview registrationAllowed={welcomePreview.registrationAllowed} onClose={() => setWelcomePreview(null)} onRegistered={() => { void refresh(); void refreshDevice(); }} />}
   </>;
 }
