@@ -62,6 +62,7 @@ export async function requestPushToken() {
 
 export async function enablePushNotifications(userId: string) {
   const token = await requestPushToken();
+  if (getFirebaseAuth().currentUser?.uid !== userId) throw new Error("アカウントが変わりました。");
   const existing = await getDoc(doc(getFirebaseDb(), "users", userId));
   const preferences = existing.data()?.notificationPreferences;
   await setDoc(

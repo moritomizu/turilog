@@ -4,11 +4,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/AuthGate";
 import { PageHeader } from "@/components/PageHeader";
-import { getInbox, markInbox, updateInbox, type InboxState } from "@/lib/growthInboxClient";
+import { activateGrowthPushDevice, getInbox, markInbox, updateInbox, type InboxState } from "@/lib/growthInboxClient";
 import { getLocaleFromPathname, localizePath } from "@/lib/i18n";
 import { DESTINATIONS, validDeliveryId } from "@/lib/growthCampaigns";
-import { requestPushToken } from "@/lib/notificationSettings";
-import { getFirebaseAuth } from "@/lib/firebase";
 import { DEVICE_LABELS, inspectLocalPush, getLocalPushReceipt, localPushDisplayTest, type LocalPushState, type PushReceipt } from "@/lib/pushDeviceDiagnostics";
 
 export default function NotificationsPage() {
@@ -72,16 +70,14 @@ function Inbox({ uid }: { uid: string }) {
   async function change(action: "inboxPreference" | "registerPush" | "disablePush", enabled?: boolean) {
     setBusy(true); setError("");
     try {
-      let payload: Record<string, unknown> = { action, enabled };
       if (action === "registerPush") {
-        // Permission request occurs directly from the user's button click.
-        const token = await requestPushToken();
-        if (getFirebaseAuth().currentUser?.uid !== uid) throw new Error("アカウントが変わりました。");
-        const local = await inspectLocalPush();
-        if (!local.subscriptionHash) throw new Error(en ? "This device subscription could not be confirmed. Reopen the PWA and retry." : "この端末の通知購読を確認できませんでした。PWAを開き直して再登録してください。");
-        payload = { action, token, deviceKind: local.kind, subscriptionHash: local.subscriptionHash };
+        if (!data) return;
+        // One shared registration flow for the settings screen and welcome UI.
+        const updated = await activateGrowthPushDevice(uid, data.preview, true);
+        setData(current => current ? { ...current, ...updated } : current);
+      } else {
+        setData(await updateInbox({ action, enabled }));
       }
-      setData(await updateInbox(payload));
       window.dispatchEvent(new Event("growth-inbox-changed"));
       void refreshDevice();
     } catch (e) { setError((e as Error).message); }
@@ -121,7 +117,7 @@ function Inbox({ uid }: { uid: string }) {
           <div className="mt-4 border-t border-slate-100 pt-4">
             <p className="text-sm font-bold">{en ? "Push notifications for tips" : "プッシュ通知で利用ヒントを受け取る"}</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">{en ? "Optional. The most recently registered device receives tips." : "希望する場合のみ、最後に登録した端末へ通知します。"}</p>
-            {!data.preview && !data.legacyEnabled && <Link href={localizePath("/settings/notifications", locale)} className="mt-2 block text-xs font-bold text-water underline">{en ? "Enable notifications first" : "先に通常のプッシュ通知を有効にする"}</Link>}
+            {!data.preview && !data.legacyEnabled && <p className="mt-2 text-xs text-slate-500">{en ? "The button also enables normal notifications on this device." : "下のボタンで通常の通知と利用ヒントをまとめて有効にできます。"}</p>}
             <div className="mt-3 rounded border border-teal-100 bg-foam p-3 text-sm leading-6">
               <p className="font-black">{en ? "Push device check" : "この端末の通知診断"}</p>
               {device && <dl className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-2 text-xs">
@@ -140,11 +136,12 @@ function Inbox({ uid }: { uid: string }) {
                 <button onClick={() => { void refreshDevice(); void refresh(); }} disabled={busy} className="tap-target rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water">{en ? "Refresh diagnostics" : "診断を更新"}</button>
                 <button onClick={() => void testDeviceDisplay()} disabled={busy || device?.permission !== "granted" || !device?.active} className="tap-target rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water disabled:opacity-40">{en ? "Local display test" : "端末表示テスト（FCMなし）"}</button>
               </div>
+              {data.preview && device?.kind.endsWith("Pwa") && <button disabled={busy} type="button" onClick={() => window.dispatchEvent(new Event("growth-push-welcome-preview"))} className="mt-3 block rounded border border-teal-200 bg-white px-3 py-2 text-xs font-bold text-water">{en ? "Preview first-login prompt" : "初回ログイン案内をプレビュー"}</button>}
               {diagMessage && <p role="status" className="mt-2 text-xs font-bold">{diagMessage}</p>}
               <p className="mt-2 text-xs text-slate-500">{en ? "Local diagnostic only. Display completion is not proof of visibility." : "端末内の診断です。受信・表示要求の記録は通知が目に見えたことを保証するものではありません。旧版での受信記録はありません。"}</p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button disabled={busy || !data.inbox || (!data.preview && !data.legacyEnabled)} onClick={() => void change("registerPush")} className="tap-target rounded bg-water px-4 py-2 text-sm font-black text-white disabled:opacity-40">{data.push ? (en ? "Register this device again" : "この端末を再登録") : (en ? "Enable on this device" : "この端末で受け取る")}</button>
+              <button disabled={busy} onClick={() => void change("registerPush")} className="tap-target rounded bg-water px-4 py-2 text-sm font-black text-white disabled:opacity-40">{data.push ? (en ? "Register this device again" : "この端末を再登録") : (en ? "Allow notifications and tips" : "通知を許可して利用ヒントを受け取る")}</button>
               {data.push && <button disabled={busy} onClick={() => void change("disablePush")} className="tap-target rounded border border-slate-300 px-4 py-2 text-sm font-bold">{en ? "Turn off" : "プッシュOFF"}</button>}
             </div>
           </div>

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { PwaPushWelcomeGate } from "@/components/PwaPushWelcomeGate";
 import { AppFooter } from "@/components/AppFooter";
 import { AppTabBar } from "@/components/AppTabBar";
 import { ClientIntlProvider } from "@/components/ClientIntlProvider";
@@ -82,6 +83,7 @@ export default function RootLayout({
           {children}
           <AppTabBar />
           <AppFooter />
+          <PwaPushWelcomeGate />
         </ClientIntlProvider>
       </body>
     </html>

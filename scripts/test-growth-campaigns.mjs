@@ -124,11 +124,23 @@ await assert.rejects(()=>server.updatePrefs("b",{action:"registerPush",token},"f
 await server.updatePrefs("a",{action:"disablePush"},"fake");
 assert.equal((await server.userInbox("a","fake")).push,false);
 assert.equal((await server.userInbox("a","fake")).registeredDevice,null);
+// One-tap setup requires explicit marketing consent, metadata, and production global Push permission.
+assert.equal((await server.userPushSetup("staff","fake")).inbox,false);
+const staffToken="synthetic_staff_token_1234567890";
+await assert.rejects(()=>server.updatePrefs("staff",{action:"registerPush",token:staffToken,deviceKind:"iosPwa",subscriptionHash},"fake"),e=>e.status===400);
+await assert.rejects(()=>server.updatePrefs("staff",{action:"registerPush",token:staffToken,consentInbox:true,deviceKind:"iosPwa",subscriptionHash:"invalid"},"fake"),e=>e.status===400);
+await server.updatePrefs("staff",{action:"registerPush",token:staffToken,consentInbox:true,deviceKind:"iosPwa",subscriptionHash},"fake");
+const staffSetup=await server.userPushSetup("staff","fake");
+assert.equal(staffSetup.inbox,true);
+assert.equal(staffSetup.push,true);
+assert.equal(staffSetup.registeredDevice.kind,"iosPwa");
+assert.equal(JSON.stringify(staffSetup).includes(staffToken),false);
+assert.ok(db.get(server.collections().prefs+"/staff").inboxConsentAt);
+await assert.rejects(()=>server.updatePrefs("b",{action:"registerPush",token:staffToken,consentInbox:true,deviceKind:"iosPwa",subscriptionHash},"fake"),e=>e.status===400);
 // Preview Push is synthetic; validate exact device label and payload without sending any network traffic.
 process.env.VERCEL_ENV="preview";
 process.env.FIREBASE_PROJECT_ID="test-project";
-await server.updatePrefs("admin",{action:"inboxPreference",enabled:true},"fake");
-await server.updatePrefs("admin",{action:"registerPush",token,deviceKind:"iosPwa",subscriptionHash},"fake");
+await server.updatePrefs("admin",{action:"registerPush",token,deviceKind:"iosPwa",subscriptionHash,consentInbox:true},"fake");
 const pushDraft={...testDraft,push:true};
 const pushPreview=await server.previewCampaign("fake","admin",pushDraft);
 assert.equal(pushPreview.push,1);

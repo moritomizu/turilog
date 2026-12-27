@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getBearerToken, getErrorStatus, getServiceAccountAccessToken, verifyFirebaseIdToken } from "@/lib/server/firebaseRest";
-import { markItem, updatePrefs, userInbox } from "@/lib/server/growthCampaignData";
+import { markItem, updatePrefs, userInbox, userPushSetup } from "@/lib/server/growthCampaignData";
 import { validDeliveryId } from "@/lib/growthCampaigns";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +17,9 @@ function failure(error: unknown) {
 export async function GET(request: Request) {
   try {
     const { uid, accessToken } = await authorized(request);
-    return response(await userInbox(uid, accessToken, new URL(request.url).searchParams.get("summary") === "1"));
+    const params = new URL(request.url).searchParams;
+    if (params.get("setup") === "1") return response(await userPushSetup(uid, accessToken));
+    return response(await userInbox(uid, accessToken, params.get("summary") === "1"));
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {
@@ -30,6 +32,7 @@ export async function POST(request: Request) {
       return response(await markItem(uid, input.id, input.action, accessToken));
     }
     await updatePrefs(uid, input, accessToken);
+    if (input.setupOnly === true) return response(await userPushSetup(uid, accessToken));
     return response(await userInbox(uid, accessToken, false));
   } catch (error) { return failure(error); }
 }

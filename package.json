@@ -14,7 +14,8 @@
     "lint": "next lint",
     "test:growth": "node scripts/test-growth-analytics.mjs",
     "test:growth-campaigns": "node scripts/test-growth-campaigns.mjs",
-    "test:push-worker": "node scripts/test-push-worker.mjs"
+    "test:push-worker": "node scripts/test-push-worker.mjs",
+    "test:pwa-push-welcome": "node scripts/test-pwa-push-welcome.mjs"
   },
   "dependencies": {
     "@googlemaps/js-api-loader": "^1.16.8",

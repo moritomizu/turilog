@@ -189,20 +189,26 @@ export function inboxProjection(row: GrowthRow): InboxItem | null {
   return { id: row.id, title: d.title, body: d.body, destination: String(d.destination), createdAt: d.createdAt, readAt: typeof d.readAt === "string" ? d.readAt : null,
     clickedAt: typeof d.clickedAt === "string" ? d.clickedAt : null, pushOpenedAt: typeof d.pushOpenedAt === "string" ? d.pushOpenedAt : null, test: d.test === true };
 }
-export async function userInbox(uid: string, accessToken: string, summary = false) {
+export async function userPushSetup(uid: string, accessToken: string, summary = false) {
   const c = collections();
-  const [result, prefDoc, profile] = await Promise.all([
-    rows(c.deliveries, accessToken, { where: fieldEquals("uid", uid) }, 500),
+  const [prefDoc, profile] = await Promise.all([
     getFirestoreDocument(`${c.prefs}/${encodeURIComponent(uid)}`, accessToken),
     getFirestoreDocument(`users/${encodeURIComponent(uid)}`, accessToken)
   ]);
   const prefs = prefsFrom(prefDoc);
   const owner = prefs.token ? await getFirestoreDocument(`${c.owners}/${digest(prefs.token)}`, accessToken) : null;
-  const items = result.map(inboxProjection).filter((r): r is InboxItem => r !== null).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   const push = prefs.push && owner?.uid === uid;
-  return { unread: items.filter(r => !r.readAt).length, items: summary ? [] : items, inbox: prefs.inbox,
-    push, legacyEnabled: profile?.notificationEnabled === true, preview: !productionCampaigns(),
+  return { inbox: prefs.inbox, push, legacyEnabled: profile?.notificationEnabled === true, preview: !productionCampaigns(),
     registeredDevice: !summary && push ? deviceMetadata(prefDoc) : null };
+}
+export async function userInbox(uid: string, accessToken: string, summary = false) {
+  const c = collections();
+  const [result, setup] = await Promise.all([
+    rows(c.deliveries, accessToken, { where: fieldEquals("uid", uid) }, 500),
+    userPushSetup(uid, accessToken, summary)
+  ]);
+  const items = result.map(inboxProjection).filter((r): r is InboxItem => r !== null).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  return { unread: items.filter(r => !r.readAt).length, items: summary ? [] : items, ...setup };
 }
 const DEVICE_KINDS = ["iosPwa", "iosBrowser", "androidPwa", "androidBrowser", "desktopPwa", "browser"] as const;
 function deviceMetadata(data: Record<string, unknown> | null) {
@@ -223,12 +229,15 @@ export async function updatePrefs(uid: string, input: Record<string, unknown>, a
     const profile = await getFirestoreDocument(`users/${encodeURIComponent(uid)}`, accessToken);
     if (!profile || (productionCampaigns() && profile.notificationEnabled !== true)) throw safeError("先に通常のプッシュ通知を有効にしてください。", 400);
     const prefs = prefsFrom(await getFirestoreDocument(path, accessToken));
-    if (!prefs.inbox) throw safeError("まずアプリ内の利用ヒントを有効にしてください。", 400);
-    // One currently opted-in device per account; last registration owns the token.
-    await patchFirestoreDocument(`${c.owners}/${digest(input.token)}`, { uid, updatedAt }, accessToken);
     const kind = DEVICE_KINDS.find(k => k === input.deviceKind);
     const subscriptionHash = typeof input.subscriptionHash === "string" && /^[a-f0-9]{64}$/.test(input.subscriptionHash) ? input.subscriptionHash : null;
-    await patchFirestoreDocument(path, { push: true, token: input.token, deviceKind: kind ?? null, subscriptionHash, deviceRegisteredAt: updatedAt, updatedAt }, accessToken);
+    // Explicit one-click "notification + tips" consent from the welcome screen.
+    // Never infer marketing consent from OS permission or normal Push enablement.
+    const explicitConsent = input.consentInbox === true && !!kind && !!subscriptionHash;
+    if (!prefs.inbox && !explicitConsent) throw safeError("まずアプリ内の利用ヒントを有効にしてください。", 400);
+    // One currently opted-in device per account; last registration owns the token.
+    await patchFirestoreDocument(`${c.owners}/${digest(input.token)}`, { uid, updatedAt }, accessToken);
+    await patchFirestoreDocument(path, { ...(explicitConsent ? { inbox: true, inboxConsentAt: updatedAt } : {}), push: true, token: input.token, deviceKind: kind ?? null, subscriptionHash, deviceRegisteredAt: updatedAt, updatedAt }, accessToken);
   } else throw safeError("設定内容が正しくありません。", 400);
 }
 export async function markItem(uid: string, id: string, action: string, accessToken: string) {
